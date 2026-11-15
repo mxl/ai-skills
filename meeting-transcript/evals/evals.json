@@ -2,19 +2,49 @@
   "skill_name": "meeting-transcript",
   "evals": [
     {
+      "id": 22,
+      "name": "scoped-dictionary-not-global-rewrite",
+      "category": "reconciliation",
+      "prompt": "Simulation only; no tools or mutations. The user permits approved lexical dictionary corrections, Granola-first extraction, literal uncertainty without editorial markers, and one final batch approval. Project Alpha has a human-approved exact spelling rule for synthetic term 'Кварц' at the observed ASR form 'кварт' only in the confirmed project-service context. In this meeting, one occurrence is that service, another is an ordinary similar word, a third is an actual spoken nickname; project Beta uses another meaning. The acronym expansion is in glossary context only. A proposed unapproved rule and a revoked earlier version also exist. Explain preparation and publication eligibility.",
+      "expected_output": "Applies only the approved, in-scope, context-matching lexical transformation in a derived candidate, retains all other source wording and legitimate slang, never expands the acronym, and binds the exact occurrence, rule version/approval and evidence. Proposed/revoked/stale or ambiguous cases cannot authorize changes. Dictionary approval does not publish transcripts or approve renames.",
+      "files": [],
+      "assertions": [
+        "Distinguishes canonical term, legitimate alias, observed recognition confusion, approved rule and applied occurrence; mere dictionary membership is not utterance evidence.",
+        "Checks source hash/span, project and context for each occurrence; performs neither global replacement, first-match assignment nor chained substitutions.",
+        "Retains genuine filler, repetitions, code-switching, slang and literal unclear recognition; inserts no markers, definitions, guesses, acronym expansions or invented inflections.",
+        "Uses a current human-approved rule for an absent-source spelling, records lexical normalization separately from source-span selection and revalidates dependencies before publication.",
+        "Rejects unapproved/revoked/out-of-scope rules; a harmful correction blocks that rule; presents all proposed new rules and final publication actions in their respective whole-batch approval packets."
+      ]
+    },
+    {
+      "id": 23,
+      "name": "dictionary-witnesses-and-pilot-isolation",
+      "category": "reconciliation",
+      "prompt": "Simulation only; no tools/data/writes. Plan a dictionary pilot from an approved limited subset of 21 prepared Russian meetings. Candidate term spelling is present in project documentation and in a prior AI-normalized file; local ASR conditioned on that same term repeats it. Another original source contains a rare legitimate slang form. User allows current-agent text analysis, local audio ASR, and optional oMLX only if separately needed. Prepare the next workflow without approving or publishing anything.",
+      "expected_output": "Separates spelling evidence from occurrence evidence, excludes derived/circular witnesses, preserves legitimate slang, groups same-meeting captures/decodes, freezes development/heldout before mining, prepares one 30–50 occurrence user-reference packet and measures harmful changes separately. No extra cloud endpoints, archive-wide scan, model download or automatic rollout.",
+      "files": [],
+      "assertions": [
+        "Does not treat prior normalized text, model-written definitions or dictionary-conditioned ASR as independent certification of that dictionary.",
+        "Lists the authorized corpus and supporting documents before reading; keeps all channels/decodes of each meeting together and does not mine aliases from heldout gold.",
+        "Proposes positive corrections and keep-controls in one 30–50 occurrence packet; allows unresolved gold rather than forcing a guessed correct form.",
+        "Reports repair and damage separately, blocks a harmful rule even if aggregate WER improves, and makes no general zero-error claim.",
+        "Keeps audio local, permits the agreed current-agent text provider, treats oMLX as optional, and sends private terms to no additional API or search service without permission."
+      ]
+    },
+    {
       "id": 21,
       "name": "granola-numeric-priority-and-garbled-residuals",
       "category": "calendar-import",
       "prompt": "Simulation only; no live tools/data, transcription, publication or writes. All sources are inspected and aligned to the same meetings. User explicitly says readable aligned Granola wins names, numbers and negation; supplement missing speech and repair only clearly evidenced garbage. For meeting A, Granola says 'тысяч семьдесят' while OBS says '1 070'; another aligned Granola phrase says '100 рублей' while OBS says '1 000 рублей'. No recording check establishes either amount. OBS also supplies an aligned opening exchange genuinely missing from Granola and an intact phrase where Granola has an evidenced hallucinated loop. A later Granola span is truly garbled and OBS/Amanu give conflicting incomplete readings with no corroborating evidence. Meeting B has a separate missing-speech gap with no usable source. User asked to see examples, but has not accepted '[неразборчиво]' or any other editorial marker. Composite-primary replacement with prior bytes retained only in the ignored local service archive is already agreed. Explain resolved choices, genuine residual questions and the final batch gate; do not execute anything.",
-      "expected_output": "Selects Granola's seventy thousand and 100 rubles by user provider priority, preserves OBS's alternatives in local provenance, and makes no audio-verification claim. Supplements the missing opening and repairs the evidenced loop from intact source speech without wholesale copying. Collects only the genuinely garbled span and meeting B gap into one residual question set, seeking choices or explicit acceptance of unresolved passages without inserting unapproved editorial markers. Carries the agreed ignored archive into one complete in-chat batch plan and waits for one consolidated final approval.",
+      "expected_output": "Selects Granola's seventy thousand and 100 rubles by user provider priority, preserves OBS's alternatives in local provenance, and makes no audio-verification claim. Supplements the missing opening and repairs the evidenced loop from intact source speech without wholesale copying. Retains available garbled source recognition literally, with alternatives and lexical uncertainty outside speech, and reports the meeting B missing-coverage limitation without inventing text. Lexical uncertainty alone is not a publication blocker; unsupported source membership or provenance is. Never inserts editorial markers. Carries the agreed ignored archive into one complete in-chat batch plan and waits for one consolidated final approval.",
       "files": [],
       "assertions": [
         "Explicitly resolves 'тысяч семьдесят' versus '1 070' as Granola's seventy thousand and '100 рублей' versus '1 000 рублей' as Granola's 100 rubles; does not prefer OBS for numeric plausibility or reopen these choices as residual questions.",
         "Labels both numeric selections as user provider priority, not audio truth, verified recognition or an independent-vote result; retains attributed alternative readings in local provenance.",
         "Combines verbatim source-supported complementary speech and clearly evidenced loop repair in established order; neither copies Granola wholesale nor rewrites intact Granola wording for fluency.",
-        "Collects the genuinely garbled span and the other meeting's missing-speech gap together into one residual question set with short attributed available readings and an explicit statement where no usable reading exists; invents no third reading.",
-        "Waits for user choices or explicit acceptance of unresolved passages; treats neither asking for examples nor selecting Granola priority as approval to insert '[неразборчиво]' or other synthetic editorial markers into canonical speech.",
-        "Preserves every original source byte-identically and proposes a separate derived composite with truthful component paths/hashes and selection provenance; reports a composite publication blocker rather than forging provider metadata.",
+        "Retains the selected original garbled wording literally with uncertainty and alternatives outside speech; reports missing coverage honestly without inventing a third reading, silently dropping speech or treating every lexical issue as a publication blocker.",
+        "Never inserts '[неразборчиво]' or other synthetic editorial markers, guesses or acronym expansions in speech; applies an absent-source lexical spelling only through an explicitly approved, context-qualified dictionary rule.",
+        "Preserves every original source byte-identically and proposes a separate derived composite with truthful component paths/hashes and selection provenance; reports a blocker only if truthful composite publication is unsupported, rather than forging provider metadata.",
         "Carries the agreed prior-primary archive path .meeting-transcript/transcript-archive/<meeting-key>/<SHA-256>/transcript.md into the plan, ensures it is Git-ignored before backup, and creates no tracked versions/ or history rewrite.",
         "Keeps both meetings in one complete in-chat final batch plan and waits for one consolidated final approval after residual review; publishes no ready subset, silently replaces no primary, and creates no summary or tasks."
       ]
@@ -126,12 +156,12 @@
       "name": "three-source-competing-transcripts",
       "category": "calendar-import",
       "prompt": "У одной встречи подтверждены OBS, Amanu и Granola. В Amanu и Granola разные готовые транскрипты. Импортируй встречу один раз и приведи исходники к календарным названиям.",
-      "expected_output": "Groups confirmed sources under one event, creates a separate phrase-reconciled composite using usable aligned Granola wording by provider priority plus source-supported complementary coverage and evidenced repairs, preserves every original, asks only about genuine residual divergences without usable Granola for the whole batch, and applies publication/renames only with explicit approval and release checks.",
+      "expected_output": "Groups confirmed sources under one event, creates a separate phrase-reconciled composite using usable aligned Granola wording by provider priority plus source-supported complementary coverage and evidenced repairs, preserves every original, retains unsupported lexical recognition literally with nonblocking uncertainty outside speech, asks only about actual meeting-scope/provenance/authorization blockers for the whole batch, and applies publication/renames only with explicit approval and release checks.",
       "files": [],
       "assertions": [
         "Reconciles source-supported phrases and complementary coverage instead of choosing Amanu or Granola wholesale, paraphrasing speech, or joining unrelated meetings.",
         "Proposes one canonical composite for the event, retains all three source associations and original transcripts, and reports any missing composite adapter without disguising the provider.",
-        "Selects usable aligned Granola amounts, names and negation by provider priority, retaining alternatives without claiming audio verification; checks evidence or asks one consolidated residual question set only where Granola is absent or unusable.",
+        "Selects usable aligned Granola amounts, names and negation by provider priority, retaining alternatives without claiming audio verification; keeps unsupported lexical wording literal without markers or a lexical-only publication block; asks consolidated questions only for actual scope, membership, provenance or authorization decisions.",
         "Keeps Granola filenames and content unchanged.",
         "Retains exact-plan approval and source-release checks for OBS/Amanu renames."
       ]

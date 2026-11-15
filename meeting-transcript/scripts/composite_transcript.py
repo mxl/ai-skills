@@ -18,6 +18,13 @@ Join is exactly "", " ", or LF. Optional unresolved_material must be an EMPTY
 list; unresolved draft entries never grant publication permission. Dependencies
 must remain immutable after approval: use new recipe/derived paths for revisions.
 
+Version 2 additionally requires scope={project,domain,team} and pinned review=
+{path,sha256}. Optional terminology={path,sha256} permits a part to add all of
+rule_id, rule_version, expected and output. Only exact dictionary-approved single
+Unicode-letter tokens may change; original coordinates/order remain authoritative.
+Review and terminology dependencies/applied coordinates are retained in the binding,
+not source speech. Version 1 remains the original extractive-only contract.
+
 Public manual API: prepare_recipe -> prepare_publication -> publication_markdown
 -> external exact SHA-256 approval -> publish(plan, approve=approved_sha256).
 Only the latter writes, under the shared project writer lock and its own Markdown
@@ -88,6 +95,17 @@ def outside(path, roots):
             raise Error('composite recipe and derived transcript must be outside source roots')
 
 
+def parse_document(raw, label):
+    """Read the shared Markdown/TOML envelope; schemas remain domain-specific."""
+    try:
+        match = re.fullmatch(r'# [^\n]+\n\n```toml\n(.*)```\n', raw.decode('utf-8'), re.S)
+        if not match:
+            raise Error(f'{label} requires Markdown with one fenced TOML block')
+        return tomllib.loads(match[1])
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+        raise Error(f'invalid {label} document') from exc
+
+
 def exact_fields(value, required, optional=()):
     if not isinstance(value, dict) or set(value) - set(required) - set(optional) or set(required) - set(value):
         raise Error('invalid composite recipe fields')
@@ -121,14 +139,18 @@ def prepare_recipe(path, *, roots=()):
     roots = tuple(roots)
     outside(path, roots)
     raw, recipe_dependency = read_regular(path)
-    match = re.fullmatch(r'# [^\n]+\n\n```toml\n(.*)```\n', raw.decode('utf-8'), re.S)
-    if not match:
-        raise Error('composite recipe must be Markdown with one fenced TOML block')
-    recipe = tomllib.loads(match[1])
-    exact_fields(recipe, ('version', 'kind', 'derived_path', 'derived_sha256', 'components', 'turns'), ('unresolved_material',))
+    recipe = parse_document(raw, 'composite recipe')
+    v2 = type(recipe.get('version')) is int and recipe['version'] == 2
+    exact_fields(recipe, ('version', 'kind', 'derived_path', 'derived_sha256', 'components', 'turns'),
+                 ('unresolved_material', 'scope', 'terminology', 'review') if v2 else ('unresolved_material',))
+    if v2:
+        import transcript_terminology
+        transcript_terminology.scope(recipe.get('scope'))
+        if 'review' not in recipe:
+            raise Error('version 2 composite requires an explicit pinned review')
     if 'unresolved_material' in recipe and (not isinstance(recipe['unresolved_material'], list) or recipe['unresolved_material']):
         raise Error('unresolved composite material blocks preparation/publication; resolve the draft first')
-    if type(recipe['version']) is not int or recipe['version'] != 1 or recipe['kind'] != 'meeting-composite-recipe':
+    if type(recipe['version']) is not int or recipe['version'] not in (1, 2) or recipe['kind'] != 'meeting-composite-recipe':
         raise Error('unsupported composite recipe')
     outside(recipe['derived_path'], roots)
     output, derived_dependency = read_regular(recipe['derived_path'])
@@ -161,6 +183,10 @@ def prepare_recipe(path, *, roots=()):
             raise Error('derived transcript cannot be its own component')
         components[identifier] = parsed
         dependencies.append(dict(id=identifier, provider=component['provider'], **dependency))
+    terminology = None
+    if 'terminology' in recipe:
+        terminology_state, terminology = transcript_terminology.prepare(
+            recipe['terminology'], recipe['scope'], components, read_regular, exact_fields, parse_document)
     turns = recipe['turns']
     if not isinstance(turns, list) or len(turns) != len(derived['transcript']):
         raise Error('recipe turn count differs from derived canonical transcript')
@@ -186,7 +212,9 @@ def prepare_recipe(path, *, roots=()):
             raise Error('speaker must be Unknown or attributed to an original source label')
         phrases = []
         for index, part in enumerate(turn['parts']):
-            exact_fields(part, ('component_id', 'entry_index', 'start', 'end'), ('separator_before',))
+            transformed = v2 and 'rule_id' in part
+            exact_fields(part, ('component_id', 'entry_index', 'start', 'end') +
+                         (('rule_id', 'rule_version', 'expected', 'output') if transformed else ()), ('separator_before',))
             separator = part.get('separator_before', '' if index == 0 else turn['join'])
             if separator not in ('', ' ', '\n', '\n\n'):
                 raise Error('part separator_before must be empty, one space, LF or LF+LF; speech is prohibited')
@@ -200,14 +228,28 @@ def prepare_recipe(path, *, roots=()):
                 raise Error('composite phrase range is invalid, overlapping or out of source order')
             positions[identifier] = (entry_index, end)
             used.add(identifier)
-            phrases.append(separator + text[start:end])
+            phrase = text[start:end]
+            if transformed:
+                if terminology is None:
+                    raise Error('lexical transformations require a terminology dictionary')
+                phrase = transcript_terminology.apply(terminology_state, part, text,
+                                                       {d['id']: d['sha256'] for d in dependencies})
+                terminology['applied'].append({field: part[field] for field in
+                                              ('component_id', 'entry_index', 'start', 'end', 'rule_id', 'rule_version')})
+            phrases.append(separator + phrase)
         if ''.join(phrases) != actual['text']:
             raise Error('derived speech is not composed verbatim from selected original phrases')
     if len(used) < 2:
         raise Error('composite must select phrases from at least two components')
+    extra = {}
+    if terminology is not None:
+        extra['terminology'] = terminology
+    if 'review' in recipe:
+        import transcript_reconciliation
+        extra['review'] = transcript_reconciliation.prepare_review(recipe['review'], recipe, components, roots=roots)
     return dict(format='canonical_composite', id=workflow().key('composite', str(path)),
                 path=str(recipe['derived_path']), sha256=sha(output), content_sha256=sha(output),
-                relative_path='', recipe=recipe_dependency, derived=derived_dependency, components=dependencies)
+                relative_path='', recipe=recipe_dependency, derived=derived_dependency, components=dependencies, **extra)
 
 
 def validate_recipe(binding, *, roots=()):
@@ -260,6 +302,10 @@ def archive_path(project, archive_key, expected):
 
 def independent_primary(primary, binding, expected):
     dependencies = [binding['recipe'], binding['derived'], *binding['components']]
+    if 'terminology' in binding:
+        dependencies.extend(binding['terminology']['dependencies'])
+    if 'review' in binding:
+        dependencies.append(binding['review']['dependency'])
     for dependency in dependencies:
         if Path(dependency['path']) == Path(primary):
             raise Error('primary must not overwrite an immutable composite dependency')

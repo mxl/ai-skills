@@ -149,7 +149,7 @@ The optional `transcript` is Amanu-only, package-relative and an existing canoni
 
 ## Composite transcripts
 
-Follow [transcript-fusion.md](transcript-fusion.md) for linguistic reconciliation and the whole-batch review. The backend verifies provenance mechanically; it does not choose better recognition or infer who spoke.
+Follow [transcript-fusion.md](transcript-fusion.md) for linguistic reconciliation and the whole-batch review. Use [recipe-v2.md](recipe-v2.md) for scoped approved lexical transformations and checked coverage; version 1 remains exact-span only. The backend verifies provenance mechanically; reviewer assertions do not prove acoustic accuracy or infer who spoke.
 
 Add a reviewed event-level composite to preview with repeatable `--composite-transcript EVENT_KEY=/absolute/recipe.md`. This selects the derived canonical candidate while preserving original artifact candidates. Use `--existing-period` for changes to the already-closed batch without moving its successful boundary. Inputs and previous-primary bytes are captured and revalidated before publication.
 

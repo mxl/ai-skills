@@ -1,36 +1,58 @@
-# Multi-source transcript fusion
+# Multi-source transcript reconciliation
 
-Read when two or more transcripts cover the same meeting, including an existing imported transcript plus newly acquired OBS, Amanu or Granola speech. Produce one reconciled transcript with **Granola-first phrase priority**, complementary coverage and evidence-based repairs; do not replace the entire process with a wholesale provider copy or a summary.
+Read when multiple transcripts cover a meeting, or when an imported primary receives a newly confirmed source. Reconciliation produces a derived transcript, not a summary. Its two permitted operations are exact source-span selection and explicitly approved lexical correction. Read [terminology.md](terminology.md) before proposing or applying dictionary rules.
 
-## 1. Preserve and establish coverage
+## 1. Freeze sources and establish meeting scope
 
-Keep every source transcript, recording, speaker map and ASR result byte-identical. Work on a separate derived canonical document; retain component paths, input hashes, providers and available recording/segment times. Canonical inputs must remain available at stable paths for retries.
+Preserve every original transcript, recording, speaker map and ASR result byte-for-byte. Use stable canonical components with hashes; keep dependencies available for revalidation. A new local ASR run creates another immutable source, not a replacement of its parent.
 
-Confirm that sources describe the same meeting from inspected speech, not title or time proximity alone. Distinguish full recordings, partial excerpts, restarts and files spanning several meetings. Align overlapping speech monotonically using textual anchors and reliable source timings where available. Calendar times are cross-checks, not speech timestamps. Keep mixed-meeting boundaries explicit; do not paste another meeting's introduction into the current meeting.
+Confirm meeting membership from inspected speech, not calendar/title/time proximity alone. Identify full versus partial coverage, restarts, overlap and files spanning different meetings. Treat a post-farewell continuation as a scope question, not automatically a new meeting or automatically part of the preceding one.
 
-## 2. Reconcile phrases faithfully
+Record lineage separately: capture, channel/preprocessing, model/version, decode, postprocessing and vocabulary conditioning when known. Unknown lineage stays unknown. Repeated decodes of one capture are correlated checks, not independent votes. A dictionary-conditioned decode cannot independently certify that same dictionary.
 
-- Granola-first: select usable aligned Granola wording when available, including differing names, amounts and negation. Record the basis as user provider priority, not audio verification. Preserve alternative readings in local provenance. For example, prefer Granola's «тысяч семьдесят» over OBS «1 070», and Granola's 100 ₽ over OBS 1,000 ₽.
-- Supplement Granola with genuinely missing speech and clearly evidenced repairs of dropped spans, hallucinated loops or language drift. Keep complete source-supported phrases verbatim; smoother prose, a more plausible number or repeated decodes alone do not justify replacing usable Granola wording. Where Granola is absent or unusable, compare the other sources with the same source-faithfulness safeguards. Detection-language confidence is not phrase-recognition confidence; correlated local re-recognitions are not independent votes.
-- Add genuinely missing speech only where coverage/order is established. Do not duplicate the same utterance because two recognizers worded it differently; do not concatenate alternatives into a newly invented claim.
-- Preserve meaning-bearing words, qualifications and negation. Check names, owners, amounts, dates, deadlines and differing decisions against the recording or corroborating evidence. A roster or calendar can suggest a reading, but cannot prove which words were spoken.
-- Preserve speaker identities only where supported by source mappings or verified alignment. Do not equate arbitrary speaker labels across providers. Use `Unknown` for unresolved identity rather than assigning a plausible participant.
-- Keep natural speech and order. This operation creates no decisions, action items, interpretation or `summary.md` and adds no synthetic segment IDs to visible speech.
+## 2. Align without rewriting
 
-Apply the agreed Granola priority before collecting residual questions: readable aligned Granola-versus-other differences are provider-priority selections, not unanswered user choices. Truly garbled or missing speech, unclear meeting boundaries and conflicts without usable Granola remain subject to evidence review. Collect genuine residual cases across the whole batch into one question set, showing short attributed alternatives. Wait for choices or explicit acceptance of unresolved passages; preserve supported wording rather than inventing a third reading. Editorial markers such as `[неразборчиво]` require explicit user acceptance; asking for examples or choosing Granola priority is not that acceptance.
+Use an auxiliary normalized representation to locate shared anchors and candidate differences; retain reversible Unicode offsets into original parsed speech. Normalization for comparison never becomes a silent output edit. Timings, where available, locate passages; alignment success does not prove acoustic accuracy.
 
-## 3. Validate the derived result
+Select continuous phrases from corresponding utterances. A local lexical repair must refer to the same aligned location or an approved dictionary rule. A collection of individually sourced words cannot be assembled into an unsupported new assertion. Preserve original punctuation; only documented whitespace joins and turn separation may be standardized.
 
-Check source coverage, utterance order, duplicate removal and speaker consistency. Every included phrase must be traceable to source speech; record component hashes and material selection/resolution evidence in Markdown provenance, without exposing raw speech in execution plans. Keep the reconciliation evidence distinct from a meeting summary.
+Account for considered source regions as retained, replaced, supplemented, alternative, excluded or requiring review. Record reasons and locators for exclusions. Another recognizer's omission is not sufficient evidence that a substantive utterance is hallucinated. Real repetition, restart duplication and simultaneous speech require different dispositions.
 
-The derived transcript must declare truthful composite provenance, not masquerade as a pure Granola, Amanu or OBS transcript to pass an adapter. Use a supported composite import/publication path that binds all relevant inputs and the derived hash; if the CLI lacks it, extend and test that path or report the blocker before publication. Do not manufacture producer sidecars or edit synchronization state by hand.
+## 3. Granola-first selection
 
-## 4. Publish only with the whole batch
+- Prefer usable aligned Granola wording, including names, amounts, dates and negation. Record `user provider priority`, not verified audio truth. Preserve alternate readings outside the speech.
+- Other sources supply genuinely missing speech and evidenced repairs of clear recognition defects. Fluency, financial plausibility, language confidence or repeated model agreement do not authorize replacement of usable Granola.
+- An approved, applicable lexical dictionary rule may correct Granola. This is an explicit transformation, not a claim the normalized spelling appeared in that original.
+- Without usable Granola, compare other source wording conservatively. If no justified correction exists, retain the selected literal recognition instead of inventing a third reading.
+- Preserve real repetitions, fillers, false starts, unfinished sentences, unusual terms, slang and code-switching. Exclude only supported recognition artifacts or out-of-scope speech, with evidence and coverage disposition.
+- Preserve source-supported speaker labels only. Do not equate diarization IDs across providers or infer identities from topic, role, direct address or prose style. Use `Unknown` when attribution is unsupported.
 
-For a new meeting, propose the reconciled document as its canonical `transcript.md`. For an already imported meeting, the default publication policy is an explicitly approved primary replacement with its previous bytes retained only in the local ignored archive `.meeting-transcript/transcript-archive/<meeting-key>/<SHA-256>/transcript.md`. Ensure this archive is ignored before writing any backup; do not add tracked `versions/` copies inside meeting folders. Preserve every original source. Include this policy in the whole-batch plan instead of asking the same publication question again; ask only if the user changes it. Never silently replace an imported transcript merely because a new ASR result exists.
+## 4. Preserve lexical uncertainty outside the speech
 
-Existing Git history is unchanged: ignoring new backups does not remove an earlier primary from past commits. Do not rewrite history or untrack existing user files without explicit authorization. The local archive is retained source data, not a disposable cache.
+Never add `[неразборчиво]`, `[unclear]`, bracketed guesses, explanatory expansions or other editorial insertions to canonical speech. This prohibition is not an invitation to request marker approval.
 
-Carry existing user decisions into one complete in-chat batch plan. State which meetings receive a composite transcript, where earlier versions remain, and which sources contribute complementary or corrected speech. Keep unresolved quality/identity cases visible. Ask for one consolidated final approval after preparation; do not execute a ready subset while the rest of the batch is being reconciled unless explicitly requested.
+A damaged word may be an acronym, slang or project term. Keep its literal source spelling unless a supported source selection or approved lexical rule repairs it. Store uncertainty, alternatives and reasons in service evidence, not in the spoken body. Actual speaker uncertainty such as alternative years remains exactly spoken; do not resolve the speaker's facts.
 
-If an approved primary changes, retain its previous hash/version and identify existing summaries as needing separate re-verification; do not rewrite summaries or create tasks automatically. Recheck component hashes and prior-primary bytes before mutation, refuse collisions/stale inputs, and preserve recoverable per-meeting progress on failure.
+Literal lexical uncertainty alone does not block publication. Unsupported provenance, unauthorized transformation or unresolved meeting membership are distinct blocking conditions. Record a checked literal-retention disposition rather than emptying an unresolved list without explanation.
+
+## 5. Validate provenance and coverage
+
+The derived document declares truthful composite provenance. Its [checked v2 recipe](recipe-v2.md) binds original components, selected spans, explicit transformations and their dependencies. Legacy v1 remains exact-span only and does not gain v2 coverage/policy checks implicitly. Every spoken output fragment must be explained by a selected source span plus permitted formatting, or by an approved lexical rule applied to that exact occurrence.
+
+Keep selection basis, alternative spans, dictionary approval/version, coverage dispositions and review evidence through production publication; a temporary draft is not the only evidence store. Validate hashes, span bounds/order, attribution, rule guards and resulting output. Source traceability is not proof of semantic alignment, full audio coverage or recognition accuracy.
+
+An independent read-only pass compares the assembled result to the sources and accounted regions. Review omitted speech, joins, duplicates, speaker transitions, names, amounts, negation and every rule application. Do not merely repeat the authoring model's conclusion or inspect a few random snippets. Missing/ambiguous evidence is reported honestly.
+
+## 6. Obtain one whole-batch approval
+
+Present the entire agreed batch directly in chat: meeting identities, contributing sources, additions/promotions, original renames, limitations and scope questions. Carry earlier user decisions forward instead of repeating them or approving ready subsets separately. Local machine plans and dependency evidence supplement, not replace, the in-chat review.
+
+Dictionary approval, scoped ASR permission, native recorder idle attestation and final publication approval are separate permissions. None implies the others. Do not create summaries/tasks or write calendar data as part of reconciliation.
+
+For an approved primary replacement, archive previous bytes only under `.meeting-transcript/transcript-archive/<meeting-key>/<SHA-256>/transcript.md`. Ensure Git ignores the archive before copying; keep a separate read-only inode. Do not add tracked `versions/`, delete original sources or rewrite Git history. Preserve existing writer exclusion, fresh dependency checks, rollback/recovery and the successful boundary during retrospective review. Existing summaries need a separate re-verification cycle, not automatic rewriting.
+
+## Processing boundary
+
+Audio/ASR stays local. Text may be analyzed by the current agent/provider; call that policy accurately rather than claiming the entire workflow is local. Additional cloud ASR/LLM/embeddings or search containing private excerpts require explicit permission. oMLX is an optional separately qualified backend, not a prerequisite or authorization to download/start models. Current structured output must still pass deterministic quote/ID/rule validation.
+
+Use [pilot.md](pilot.md) before enabling new dictionary rules or claiming quality improvement. Implementation approval is not permission to mutate the actual meeting archive.

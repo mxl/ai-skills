@@ -27,6 +27,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import meeting_transcript as canonical
 import amanu_native as native
 import native_release
+import composite_transcript as composite
 
 Error = canonical.MeetingError
 NAME_FORMAT = 'YYYY-MM-DD HH-mm title'
@@ -577,9 +578,167 @@ def discover_granola(source, events, associated):
     return artifacts
 
 
+def external_obs_prepare(path):
+    """Validate canonical OBS bytes through pinned, no-follow directory/file opens."""
+    path = Path(path)
+    if not path.is_absolute() or '..' in path.parts or path.suffix.casefold() != '.md':
+        raise Error('external OBS transcript requires an absolute canonical Markdown path')
+    with directory_anchor(path.parent, label='external OBS transcript') as (parent, verify):
+        descriptor = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+        with os.fdopen(descriptor, 'rb') as handle:
+            before = os.fstat(handle.fileno())
+            if not stat.S_ISREG(before.st_mode):
+                raise Error('external OBS transcript must be a regular file')
+            raw = handle.read()
+            after = os.fstat(handle.fileno())
+            snapshot = dict(device=before.st_dev, inode=before.st_ino, size=before.st_size, mtime_ns=before.st_mtime_ns)
+            if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (after.st_size, after.st_mtime_ns, after.st_ctime_ns):
+                raise Error('external OBS transcript changed while reading')
+            current = os.stat(path.name, dir_fd=parent, follow_symlinks=False)
+            if not stat.S_ISREG(current.st_mode) or file_identity(current) != file_identity(before):
+                raise Error('external OBS transcript replaced while reading')
+            verify()
+    meeting = canonical.parse_transcript(raw.decode('utf-8'))
+    if meeting['source'] != 'obs':
+        raise Error('external OBS canonical transcript requires source: obs; never masquerade as another provider')
+    return raw, snapshot
+
+
+def attach_obs_transcript(artifact, path, roots, expected=None):
+    if artifact['type'] != 'obs':
+        raise Error('--obs-transcript requires an existing OBS artifact')
+    path = Path(path)
+    if any(path.is_relative_to(Path(root)) for root in roots):
+        raise Error('external OBS transcript must be outside original source roots')
+    raw, snapshot = external_obs_prepare(path)
+    artifact['snapshot'] = artifact_snapshot(Path(artifact['path']), True)
+    metadata = Path(artifact['metadata_path'])
+    artifact['metadata_sha256'] = file_digest(metadata) if metadata.exists() or metadata.is_symlink() else ''
+    transcript = dict(id=key('external_obs', artifact['id'], str(path)), path=str(path),
+                      relative_path='', format='external_obs', sha256=digest(raw), content_sha256=digest(raw),
+                      input_snapshot=snapshot, artifact_id=artifact['id'], source_path=artifact['path'],
+                      source_metadata_sha256=artifact['metadata_sha256'],
+                      source_snapshot=copy.deepcopy(artifact['snapshot']))
+    if expected is not None and transcript != expected:
+        raise Error('persisted external OBS transcript or source binding changed; regenerate only after review')
+    artifact['transcripts'].append(transcript)
+
+
+def validate_candidate_bindings(plan):
+    """Meeting candidates are exact references to the approved artifact candidates."""
+    artifacts = {}
+    transcripts = {}
+    for artifact in plan['artifacts']:
+        if artifact['id'] in artifacts:
+            raise Error('duplicate artifact ID in plan')
+        artifacts[artifact['id']] = artifact
+        for transcript in artifact['transcripts']:
+            if transcript['id'] in transcripts:
+                raise Error('duplicate transcript ID in plan')
+            transcripts[transcript['id']] = transcript
+    event_keys = set()
+    for meeting in plan['meetings']:
+        event_key = meeting['event']['key']
+        if event_key in event_keys:
+            raise Error('duplicate meeting event ID in plan')
+        event_keys.add(event_key)
+        members = meeting['artifact_ids']
+        expected_members = {a['id'] for a in artifacts.values() if a['event_key'] == event_key}
+        if len(set(members)) != len(members) or set(members) != expected_members:
+            raise Error('meeting artifact membership differs from artifact event bindings')
+        expected = {t['id']: t for artifact_id in members for t in artifacts[artifact_id]['transcripts']}
+        candidate = meeting.get('composite_candidate', {})
+        if candidate:
+            if candidate.get('format') != 'canonical_composite' or candidate['id'] in transcripts:
+                raise Error('invalid or duplicate event composite candidate ID')
+            transcripts[candidate['id']] = candidate
+            if meeting.get('composite_members') != sorted(members):
+                raise Error('composite must bind all validated meeting member artifacts')
+            expected[candidate['id']] = candidate
+        publication = meeting.get('composite_publication', {})
+        if publication:
+            composite.validate_publication_shape(publication)
+            if (not candidate or publication['binding'] != candidate or meeting['selected_transcript'] != candidate['id']
+                    or publication['archive_key'] != event_key or meeting['status'] != 'composite-publication'):
+                raise Error('composite publication differs from selected bound candidate')
+        elif meeting['status'] == 'composite-publication' or (candidate and meeting['selected_transcript'] == candidate['id'] and meeting['status'] == 'ready'):
+            raise Error('composite publication intent is missing')
+        candidates = meeting['transcripts']
+        if len({t['id'] for t in candidates}) != len(candidates) or {t['id'] for t in candidates} != set(expected):
+            raise Error('meeting transcript membership differs from artifact candidates')
+        for transcript in candidates:
+            if transcript != expected[transcript['id']]:
+                raise Error('meeting transcript differs from bound artifact candidate')
+        selected = meeting['selected_transcript']
+        if (selected and selected not in expected) or (meeting['status'] == 'ready' and not selected):
+            raise Error('selected transcript is not a bound meeting candidate')
+
+
+def validate_obs_bindings(artifacts, roots=()):
+    for artifact in artifacts:
+        for transcript in artifact['transcripts']:
+            if transcript.get('format') != 'external_obs':
+                continue
+            if (artifact['type'] != 'obs' or transcript['artifact_id'] != artifact['id']
+                    or transcript['source_path'] != artifact['path'] or transcript['source_snapshot'] != artifact['snapshot']
+                    or transcript['source_metadata_sha256'] != artifact['metadata_sha256']
+                    or artifact_snapshot(Path(artifact['path']), 'content_sha256' in artifact['snapshot']) != artifact['snapshot']):
+                raise Error('external OBS source binding changed; regenerate preview')
+            if any(Path(transcript['path']).is_relative_to(Path(root)) for root in roots):
+                raise Error('external OBS transcript must be outside original source roots')
+            metadata = Path(artifact['metadata_path'])
+            if (file_digest(metadata) if metadata.exists() or metadata.is_symlink() else '') != artifact['metadata_sha256']:
+                raise Error('external OBS source metadata changed; regenerate preview')
+            prepare_snapshot(transcript)
+
+
+def validate_composite_record(record, config):
+    """Composite provenance never relaxes the source-member freshness boundary."""
+    if not record.get('composite'):
+        return
+    composite.validate_recipe(record['composite'], roots=[s['path'] for s in config['sources']])
+    for artifact in record['artifacts']:
+        path = Path(artifact['path'])
+        roots = [Path(s['path']) for s in config['sources'] if s['name'] == artifact['source'] and s['type'] == artifact['type']]
+        if path.parent not in roots or path.resolve() != path:
+            raise Error('persisted composite member source scope changed; review/reconcile before continuing')
+        if artifact_snapshot(path, 'content_sha256' in artifact['snapshot']) != artifact['snapshot']:
+            raise Error('composite member source changed; regenerate only after review')
+        metadata = Path(artifact['metadata_path'])
+        if (file_digest(metadata) if metadata.exists() or metadata.is_symlink() else '') != artifact['metadata_sha256']:
+            raise Error('composite member metadata changed; regenerate only after review')
+        for transcript in artifact['transcripts']:
+            prepare_snapshot(transcript)
+
+
+def rename_destination(artifact, event, zone, override=''):
+    if artifact['type'] == 'granola':
+        if override:
+            raise Error('Granola source renames prohibited')
+        return ''
+    source = Path(artifact['path'])
+    if override:
+        if (override in ('.', '..') or override != override.strip(' .')
+                or re.search(r'[\x00-\x1f\x7f/\\:*?"<>|]', override)
+                or len(override.encode('utf-8')) > 255):
+            raise Error('invalid --rename-name basename')
+        if artifact['type'] == 'obs' and Path(override).suffix != source.suffix:
+            raise Error('--rename-name must preserve the OBS extension')
+        name = override
+    elif event:
+        name = safe_name(event, zone) + (source.suffix if artifact['type'] == 'obs' else '')
+    else:
+        return ''
+    destination = source.with_name(name)
+    if destination.parent != source.parent:
+        raise Error('rename basename must stay in source parent')
+    return str(destination)
+
+
 def discover(config, events, state):
     artifacts = []
     associated = [a for meeting in state['meetings'] for a in meeting.get('artifacts', [])]
+    validate_obs_bindings(associated, [s['path'] for s in config['sources']])
     for source in config['sources']:
         if source['type'] == 'granola':
             artifacts.extend(discover_granola(source, events, associated))
@@ -648,7 +807,8 @@ def discover(config, events, state):
                         if transcript_path.is_symlink() or not transcript_path.resolve().is_relative_to(path.resolve()):
                             raise Error('unsafe transcript path')
                         content = transcript_path.read_text(encoding='utf-8')
-                        canonical.parse_transcript(content)
+                        if canonical.parse_transcript(content)['source'] == 'composite':
+                            raise Error('composite candidates require an explicit recipe, never source sidecars')
                         artifact['transcripts'] = [dict(id=key(str(transcript_path)), path=str(transcript_path), sha256=digest(transcript_path.read_bytes()), relative_path=transcript)]
                 # Filename title alone is informative, never sufficient for automatic association.
                 else:
@@ -671,6 +831,10 @@ def discover(config, events, state):
                 artifact['snapshot'] = artifact_snapshot(path)
             if artifact['status'] == 'verified' and not artifact.get('format', '').startswith('native_') and len(artifact['candidates']) == 1:
                 artifact['event_key'] = artifact['candidates'][0]
+            if prior:
+                for transcript in prior['transcripts']:
+                    if transcript.get('format') == 'external_obs':
+                        attach_obs_transcript(artifact, transcript['path'], [s['path'] for s in config['sources']], transcript)
             if prior and not artifact['event_key'] and prior['event_key'] in events and artifact['snapshot'] == prior['snapshot'] and artifact['metadata_sha256'] == prior['metadata_sha256']:
                 artifact['event_key'] = prior['event_key']
                 artifact['evidence'].append('persisted event association and unchanged filesystem/content identity')
@@ -710,11 +874,17 @@ def validate_state_shape(state):
     for meeting in state['meetings']:
         require_fields(meeting, dict(event=dict, status=str, reason=str, imported_path=str, artifacts=list), 'state.meeting')
         validate_event_shape(meeting['event'], 'state.meeting.event')
+        if 'composite' in meeting:
+            require_fields(meeting['composite'], dict(format=str, id=str, path=str, sha256=str, content_sha256=str, recipe=dict, derived=dict, components=list), 'state.meeting.composite')
+            if meeting['composite']['format'] != 'canonical_composite':
+                raise Error('invalid persisted composite format')
         for artifact in meeting['artifacts']:
             validate_artifact_shape(artifact, 'state.meeting.artifact')
 
 
 def validate_plan_shape(plan):
+    if type(plan.get('existing_period', False)) is not bool:
+        raise Error('invalid plan.existing_period: expected boolean')
     incomplete = plan.get('source_acquisition_incomplete', [])
     if not isinstance(incomplete, list) or any(v not in ('obs', 'amanu', 'granola') for v in incomplete):
         raise Error('invalid plan.source_acquisition_incomplete: expected source-type list')
@@ -732,11 +902,15 @@ def validate_plan_shape(plan):
     for meeting in plan['meetings']:
         require_fields(meeting, dict(event=dict, status=str, reason=str, artifact_ids=list, transcripts=list, selected_transcript=str, imported_path=str, previous_event=dict, accept_update=bool, selected=bool), 'plan.meeting')
         validate_event_shape(meeting['event'], 'plan.meeting.event')
+        for field, expected in [('composite_candidate', dict), ('composite_publication', dict), ('composite_members', list)]:
+            if field in meeting:
+                require_fields(meeting, {field: expected}, 'plan.meeting')
         for transcript in meeting['transcripts']:
             require_fields(transcript, {k: str for k in ('id', 'path', 'sha256', 'relative_path')}, 'plan.meeting.transcript')
     for artifact in plan['artifacts']:
         validate_artifact_shape(artifact, 'plan.artifact')
         require_fields(artifact, dict(proposed_path=str, rename_requested=bool, idle_attested=bool, collision=bool, rename_blocked=str), 'plan.artifact')
+    validate_candidate_bindings(plan)
 
 
 def validate_journal_shape(journal):
@@ -750,6 +924,8 @@ def validate_journal_shape(journal):
             require_fields(operation, dict(sha256=str), 'journal.import')
         elif operation['kind'] == 'rename':
             require_fields(operation, dict(source=str, artifact_id=str, snapshot=dict), 'journal.rename')
+        elif operation['kind'] == 'composite':
+            require_fields(operation, dict(publication=dict), 'journal.composite')
         else:
             raise Error('invalid journal.operation.kind')
 
@@ -773,6 +949,8 @@ def pairs(values, label):
 
 def preview(args):
     # Capture end before configuration/discovery to keep the batch fixed.
+    if args.existing_period and (args.since is not None or args.until is not None):
+        raise Error('--existing-period conflicts with --since/--until; state supplies both bounds')
     captured_now = datetime.now(timezone.utc)
     period_end = stamp(args.until) if args.until else captured_now.isoformat()
     if aware(period_end) > captured_now:
@@ -781,13 +959,22 @@ def preview(args):
     source_errors = config.pop('source_errors')
     state = read_state(config['project'])
     actual_state_sha256 = state_hash(state)
+    existing_bounds = None
+    if args.existing_period:
+        if state['generation'] < 1 or not state['initial_start'] or not state['period_end']:
+            raise Error('--existing-period requires existing successful state with a closed period')
+        existing_bounds = (state['initial_start'], state['period_end'])
     journal_path = Path(config['project']) / '.meeting-transcript' / 'journal.md'
     recovery_journal_sha256 = ''
     if journal_path.exists():
         journal_bytes = journal_path.read_bytes()
         recovery_journal_sha256 = digest(journal_bytes)
         _, state = reconcile_journal(parse_markdown(journal_bytes, str(journal_path)), state)
-    period_start = state['period_end'] or args.since
+    if existing_bounds and (state['initial_start'], state['period_end']) != existing_bounds:
+        raise Error('recovery changes successful period bounds; finish recovery before --existing-period review')
+    period_start = existing_bounds[0] if existing_bounds else state['period_end'] or args.since
+    if existing_bounds:
+        period_end = existing_bounds[1]
     if not period_start:
         raise Error('setup required: choose first-period --since with an explicit timezone')
     period_start = stamp(period_start)
@@ -809,6 +996,17 @@ def preview(args):
     matches = pairs(args.match, '--match')
     transcript_choices = pairs(args.transcript, '--transcript')
     by_id = {a['id']: a for a in artifacts}
+    attachments = pairs(args.obs_transcript, '--obs-transcript')
+    rename_names = pairs(args.rename_name, '--rename-name')
+    if set(rename_names) - set(args.rename):
+        raise Error('--rename-name requires corresponding --rename')
+    if set(attachments) - set(by_id) or set(rename_names) - set(by_id):
+        raise Error('unknown artifact choice; regenerate preview')
+    for artifact_id, path in attachments.items():
+        artifact = by_id[artifact_id]
+        existing = next((t for t in artifact['transcripts'] if t.get('format') == 'external_obs' and t['path'] == path), None)
+        if not existing:
+            attach_obs_transcript(artifact, path, [s['path'] for s in config['sources']])
     if set(matches) - set(by_id) or set(args.rename + args.idle_source) - set(by_id):
         raise Error('unknown artifact choice; regenerate preview')
     for artifact_id, event_key in matches.items():
@@ -816,6 +1014,13 @@ def preview(args):
             raise Error('unknown event choice')
         by_id[artifact_id]['event_key'] = event_key
         by_id[artifact_id]['evidence'].append('explicit operator match choice')
+    if args.existing_period:
+        for artifact in artifacts:
+            if artifact.get('format', '').startswith('native_') and aware(artifact['ended_at']) > aware(period_end):
+                if artifact['id'] in matches:
+                    raise Error('native source ends outside --existing-period cutoff; leave it unresolved')
+                artifact['event_key'] = ''
+                artifact['warning'] = 'native source ends outside existing-period cutoff; unresolved and unselected'
     # Bind the exact candidate output only after its actual event context is
     # known. Raw-input signatures remain independent of this derived digest.
     for artifact in artifacts:
@@ -826,11 +1031,15 @@ def preview(args):
             if transcript.get('format') == 'native_amanu_json':
                 output, _ = native.prepare(Path(transcript['path']).parent, event['title'], transcript['inputs'])
                 transcript['title'] = event['title']
-            elif transcript.get('format') == 'canonical_granola':
+            elif transcript.get('format') in ('canonical_granola', 'external_obs'):
                 output = prepare_snapshot(transcript)
             else:
                 output = canonical.prepare_import(Path(transcript['path']))[1]
             transcript['content_sha256'] = digest(output)
+    composite_choices = pairs(args.composite_transcript, '--composite-transcript')
+    roots = [s['path'] for s in config['sources']]
+    for previous in state['meetings']:
+        validate_composite_record(previous, config)
     known = {m['event']['key']: m for m in state['meetings']}
     meetings = []
     for event_key, event in events.items():
@@ -841,10 +1050,23 @@ def preview(args):
             continue
         matched = [a for a in artifacts if a['event_key'] == event_key]
         transcripts = [t for a in sorted(matched, key=lambda a: a['type'] != 'amanu') for t in a['transcripts']]
+        composite_candidate = composite.prepare_recipe(composite_choices[event_key], roots=roots) if event_key in composite_choices else (prior or {}).get('composite', {})
+        if composite_candidate:
+            if prior and prior.get('composite') and {a['id'] for a in prior['artifacts']} - {a['id'] for a in matched}:
+                raise Error('persisted composite member became missing/unresolved; review/reconcile before continuing')
+            for artifact in matched:
+                artifact['snapshot'] = artifact_snapshot(Path(artifact['path']), True)
+                metadata = Path(artifact['metadata_path'])
+                artifact['metadata_sha256'] = file_digest(metadata) if metadata.exists() or metadata.is_symlink() else ''
+            transcripts.append(composite_candidate)
         unique = {}
         for transcript in transcripts:
             unique.setdefault(transcript.get('content_sha256', transcript['sha256']), transcript)
         selected = next(iter(unique.values()))['id'] if len(unique) == 1 else ''
+        if event_key in composite_choices:
+            selected = composite_candidate['id']
+            if event_key in transcript_choices and transcript_choices[event_key] != selected:
+                raise Error('--composite-transcript conflicts with a different --transcript choice')
         if event_key in transcript_choices:
             selected = transcript_choices[event_key]
             if selected not in [t['id'] for t in transcripts]:
@@ -862,15 +1084,33 @@ def preview(args):
         proposal = bool(prior and prior['event'] != event and prior.get('imported_path'))
         if proposal:
             status, reason = 'calendar-update', 'calendar title/time changed; no automatic source or transcript changes'
-        meetings.append(dict(event=event, status=status, reason=reason, artifact_ids=[a['id'] for a in matched], transcripts=transcripts, selected_transcript=selected, imported_path=prior.get('imported_path', '') if prior else '', previous_event=prior['event'] if proposal else {}, accept_update=event_key in args.accept_update, selected=args.select is None or event_key in args.select))
+        meeting = dict(event=event, status=status, reason=reason, artifact_ids=[a['id'] for a in matched], transcripts=transcripts, selected_transcript=selected, imported_path=prior.get('imported_path', '') if prior else '', previous_event=prior['event'] if proposal else {}, accept_update=event_key in args.accept_update, selected=args.select is None or event_key in args.select)
+        meeting['composite_candidate'] = composite_candidate
+        meeting['composite_members'] = sorted(meeting['artifact_ids']) if composite_candidate else []
+        meeting['composite_publication'] = {}
+        explicitly_composite = bool(composite_candidate and selected == composite_candidate['id'] and (event_key in composite_choices or event_key in transcript_choices))
+        if explicitly_composite and aware(event['end']) > aware(period_end):
+            raise Error('composite publication requires the event to be closed at the captured cutoff')
+        if explicitly_composite and status not in ('declined', 'deferred'):
+            if proposal and not meeting['accept_update']:
+                raise Error('composite publication with calendar changes requires explicit --accept-update')
+            primary = Path(meeting['imported_path']) if meeting['imported_path'] else Path(config['destination']) / event_key / 'transcript.md'
+            publication = composite.prepare_publication(Path(config['project']), primary, composite_candidate, archive_key=event_key, allow_promotion=bool(meeting['imported_path']), roots=roots)
+            meeting['composite_publication'] = publication
+            meeting['status'] = 'composite-publication'
+        elif composite_candidate and selected == composite_candidate['id'] and not meeting['imported_path']:
+            # A persisted candidate is evidence, not implicit overwrite permission.
+            meeting.update(status='pending', reason='explicitly select composite publication')
+        meetings.append(meeting)
     valid_events = {m['event']['key'] for m in meetings}
-    if set(args.decline + (args.select or []) + args.accept_update + list(transcript_choices)) - valid_events:
+    if set(args.decline + (args.select or []) + args.accept_update + list(transcript_choices) + list(composite_choices)) - valid_events:
         raise Error('unknown/suppressed event choice')
     for artifact in artifacts:
         event = events.get(artifact['event_key'])
         if not event and len(artifact['candidates']) == 1:
             event = events[artifact['candidates'][0]]
-        proposed = str(Path(artifact['path']).with_name(safe_name(event, config['timezone']) + (Path(artifact['path']).suffix if artifact['type'] == 'obs' else ''))) if event and artifact['type'] != 'granola' else ''
+        artifact['rename_name'] = rename_names.get(artifact['id'], '')
+        proposed = rename_destination(artifact, event, config['timezone'], artifact['rename_name'])
         artifact['proposed_path'] = proposed
         artifact['rename_requested'] = artifact['id'] in args.rename
         artifact['idle_attested'] = artifact['id'] in args.idle_source
@@ -901,9 +1141,14 @@ def preview(args):
         elif aware(artifact['ended_at']) > aware(period_end):
             blocked = 'recording has not ended at captured period end'
         artifact['rename_blocked'] = blocked
+    destinations = [a['proposed_path'] for a in artifacts if a['rename_requested'] and a['proposed_path']]
+    for artifact in artifacts:
+        if artifact['rename_requested'] and destinations.count(artifact['proposed_path']) > 1:
+            artifact.update(collision=True, rename_blocked='duplicate planned rename destination; choose distinct basenames')
     calendar_known_keys = [m['event']['key'] for m in state['meetings'] if m['status'] != 'declined']
     calendar_snapshot = relevant_calendar(events, period_start, period_end, calendar_known_keys)
     plan = dict(version=1, kind='meeting-calendar-plan', calendar_snapshot=calendar_snapshot, calendar_known_keys=calendar_known_keys, config=config, state_generation=state['generation'], state_sha256=actual_state_sha256, recovery_journal_sha256=recovery_journal_sha256, period_start=period_start, period_end=period_end, initial_start=state['initial_start'] or period_start, meetings=meetings, artifacts=artifacts)
+    plan['existing_period'] = args.existing_period
     plan['source_acquisition_incomplete'] = sorted(set(args.source_acquisition_incomplete))
     plan['source_errors'] = source_errors
     print(markdown(plan, 'Meeting calendar preview'), end='')
@@ -933,6 +1178,7 @@ def failpoint(name):
 
 def save_journal(path, journal):
     canonical.atomic_write(path, markdown(journal, 'Meeting calendar recovery journal').encode())
+    composite.sync_reachable(Path(path).parent.parent, Path(path))
 
 
 def save_state(project, state, journal_path, journal):
@@ -942,6 +1188,7 @@ def save_state(project, state, journal_path, journal):
     save_journal(journal_path, journal)
     failpoint('before-state')
     canonical.atomic_write(Path(project) / '.meeting-transcript' / 'state.md', markdown(state, 'Meeting calendar state').encode())
+    composite.sync_reachable(Path(project), Path(project) / '.meeting-transcript' / 'state.md')
     failpoint('after-state')
 
 
@@ -953,6 +1200,9 @@ def relocate_artifact(artifact, destination):
         for transcript in artifact['transcripts']:
             transcript['path'] = str(destination / transcript['relative_path'])
     artifact['snapshot'] = artifact_snapshot(destination, True)
+    for transcript in artifact['transcripts']:
+        if transcript.get('format') == 'external_obs':
+            transcript.update(source_path=str(destination), source_snapshot=copy.deepcopy(artifact['snapshot']))
 
 
 def reconcile_journal(journal, state):
@@ -971,6 +1221,13 @@ def reconcile_journal(journal, state):
                 if destination.is_symlink() or digest(destination.read_bytes()) != operation['sha256']:
                     raise Error('journaled canonical destination changed; manual reconciliation required')
                 imported[operation['event_key']] = str(destination)
+        elif operation['kind'] == 'composite':
+            meeting = next(m for m in plan['meetings'] if m['event']['key'] == operation['event_key'])
+            if operation['publication'] != meeting.get('composite_publication') or operation['destination'] != operation['publication']['primary']:
+                raise Error('composite journal intent differs from approved meeting publication')
+            composite.validate_recipe(operation['publication']['binding'], roots=[s['path'] for s in plan['config']['sources']])
+            if composite.publication_status(operation['publication']) == 'published':
+                imported[operation['event_key']] = str(destination)
         else:
             source = Path(operation['source'])
             artifact = next(a for a in plan['artifacts'] if a['id'] == operation['artifact_id'])
@@ -986,9 +1243,17 @@ def reconcile_journal(journal, state):
         event_key = meeting['event']['key']
         artifacts = [a for a in plan['artifacts'] if a['id'] in meeting['artifact_ids']]
         meeting['transcripts'] = [t for a in artifacts for t in a['transcripts']]
+        if meeting.get('composite_candidate'):
+            meeting['transcripts'].append(meeting['composite_candidate'])
         if event_key in imported:
-            meeting.update(status='imported', imported_path=imported[event_key])
-            records[event_key] = dict(event=meeting['event'], status='imported', reason='', imported_path=imported[event_key], artifacts=artifacts)
+            was_composite = bool(meeting.get('composite_publication'))
+            meeting.update(status='imported', imported_path=imported[event_key], composite_publication={})
+            record = dict(event=meeting['event'], status='imported', reason='', imported_path=imported[event_key], artifacts=artifacts)
+            if was_composite:
+                record['composite'] = meeting['composite_candidate']
+            elif event_key in records and records[event_key].get('composite'):
+                record['composite'] = records[event_key]['composite']
+            records[event_key] = record
         elif event_key in records:
             records[event_key]['artifacts'] = artifacts
         elif any(op['kind'] == 'rename' and op['event_key'] == event_key for op in journal['operations']):
@@ -1021,7 +1286,25 @@ def validate_plan(plan, calendar_path):
         root = Path(source['path'])
         if not root.is_dir() or root.resolve() != root or root.is_symlink():
             raise Error('source root changed or became a symlink; regenerate preview')
+    validate_candidate_bindings(plan)
+    validate_obs_bindings(plan['artifacts'], [s['path'] for s in config['sources']])
+    destinations = []
     for artifact in plan['artifacts']:
+        if (plan.get('existing_period') and artifact.get('format', '').startswith('native_')
+                and aware(artifact['ended_at']) > aware(plan['period_end']) and artifact['event_key']):
+            raise Error('native source outside existing-period cutoff must remain unresolved')
+        event = fresh.get(artifact['event_key'])
+        if not event and len(artifact.get('candidates', [])) == 1:
+            event = fresh.get(artifact['candidates'][0])
+        override = artifact.get('rename_name', '')
+        if not isinstance(override, str) or (override and not artifact['rename_requested']):
+            raise Error('invalid approved rename override')
+        if artifact['proposed_path'] != rename_destination(artifact, event, config['timezone'], override):
+            raise Error('rename destination differs from approved event/basename; regenerate preview')
+        if artifact['rename_requested'] and not artifact['rename_blocked'] and artifact['proposed_path']:
+            if artifact['proposed_path'] in destinations:
+                raise Error('duplicate planned rename destination')
+            destinations.append(artifact['proposed_path'])
         path = Path(artifact['path'])
         roots = [Path(source['path']) for source in config['sources'] if source['name'] == artifact['source'] and source['type'] == artifact['type']]
         if artifact['type'] == 'granola' and artifact.get('format') == 'rejected_granola':
@@ -1033,7 +1316,7 @@ def validate_plan(plan, calendar_path):
             continue
         if path.resolve() != path or path.parent not in roots:
             raise Error('source must remain a top-level artifact of the configured root')
-        if artifact_snapshot(path, artifact['status'] == 'verified') != artifact['snapshot']:
+        if artifact_snapshot(path, artifact['status'] == 'verified' or 'content_sha256' in artifact['snapshot']) != artifact['snapshot']:
             raise Error(f'source changed; regenerate preview: {path}')
         metadata = Path(artifact['metadata_path'])
         if artifact['status'] == 'verified' and artifact.get('format') != 'native_amanu_json' and (file_digest(metadata) if metadata.exists() else '') != artifact['metadata_sha256']:
@@ -1041,16 +1324,34 @@ def validate_plan(plan, calendar_path):
         for transcript in artifact['transcripts']:
             prepare_snapshot(transcript)
     for meeting in plan['meetings']:
+        if meeting.get('composite_candidate'):
+            validate_composite_record(dict(composite=meeting['composite_candidate'], artifacts=[a for a in plan['artifacts'] if a['id'] in meeting['artifact_ids']]), config)
+        publication = meeting.get('composite_publication')
+        if publication:
+            if aware(meeting['event']['end']) > aware(plan['period_end']):
+                raise Error('composite publication event is outside the captured closed period')
+            primary = meeting['imported_path'] or str(Path(config['destination']) / meeting['event']['key'] / 'transcript.md')
+            if (publication['project'] != config['project'] or publication['primary'] != primary
+                    or publication.get('source_roots') != [s['path'] for s in config['sources']]):
+                raise Error('composite publication primary/project/source roots differ from approved meeting')
+            if composite.capture_primary(config['project'], primary) != publication['expected_primary']:
+                raise Error('prior primary changed; regenerate composite preview')
         for transcript in meeting['transcripts']:
             prepare_snapshot(transcript, meeting['event']['title'])
 
 
 def prepare_snapshot(transcript, title=None):
     source = Path(transcript['path'])
-    if transcript.get('format') == 'native_amanu_json':
+    if transcript.get('format') == 'canonical_composite':
+        output = composite.validate_recipe(transcript)
+    elif transcript.get('format') == 'native_amanu_json':
         if title is not None and (transcript.get('title') != title or not transcript.get('content_sha256')):
             raise Error('native derived context changed; regenerate preview')
         output, _ = native.prepare(source.parent, transcript.get('title', 'Amanu snapshot'), transcript['inputs'])
+    elif transcript.get('format') == 'external_obs':
+        output, snapshot = external_obs_prepare(source)
+        if snapshot != transcript['input_snapshot'] or digest(output) != transcript['sha256']:
+            raise Error('external OBS transcript changed; regenerate preview')
     elif transcript.get('format') == 'canonical_granola':
         _, _, _, raw, output = granola_prepare(source)
         if digest(raw) != transcript['sha256']:
@@ -1058,7 +1359,9 @@ def prepare_snapshot(transcript, title=None):
     else:
         if source.is_symlink() or file_digest(source) != transcript['sha256']:
             raise Error('transcript changed; regenerate preview')
-        output = canonical.prepare_import(source)[1]
+        meeting, output = canonical.prepare_import(source)
+        if meeting['source'] == 'composite':
+            raise Error('composite candidates require an explicit mechanically validated recipe')
     if transcript.get('content_sha256') and digest(output) != transcript['content_sha256']:
         raise Error('derived transcript changed; regenerate preview')
     return output
@@ -1292,11 +1595,13 @@ def ensure_project_ignores(project):
     project = Path(project).expanduser().resolve()
     if not project.is_dir():
         raise Error('project must exist')
-    rules = (b'/.granola/', b'/.meeting-transcript/meeting-transcript.lock')
+    rules = (b'/.granola/', b'/.meeting-transcript/meeting-transcript.lock', b'/.meeting-transcript/transcript-archive/')
     equivalents = {
         b'.granola': rules[0], b'.granola/': rules[0],
         b'/.granola': rules[0], rules[0]: rules[0],
         b'.meeting-transcript/meeting-transcript.lock': rules[1], rules[1]: rules[1],
+        b'.meeting-transcript/transcript-archive': rules[2], b'.meeting-transcript/transcript-archive/': rules[2],
+        b'/.meeting-transcript/transcript-archive': rules[2], rules[2]: rules[2],
     }
     with directory_anchor(project, label='project ignore setup') as (parent_fd, verify):
         try:
@@ -1381,6 +1686,8 @@ def apply(args):
         if os.environ.get('MEETING_TRANSCRIPT_TEST_HOLD_LOCK') == '1':
             print('test: project lock held', flush=True)
             sys.stdin.readline()
+        if (settings / 'composite-publication.md').exists() or (settings / 'composite-publication.md').is_symlink():
+            raise Error('manual composite publication requires reconciliation before calendar apply')
         state = read_state(project)
         journal_path = settings / 'journal.md'
         journal = None
@@ -1397,6 +1704,10 @@ def apply(args):
                 raise Error('incomplete prior run; regenerate preview to reconcile journal or replay exact approved plan')
         elif state_hash(state) != plan['state_sha256']:
             raise Error('state changed; regenerate preview')
+        if plan.get('existing_period'):
+            if (state['generation'] < 1 or plan['period_start'] != state['initial_start']
+                    or plan['initial_start'] != state['initial_start'] or plan['period_end'] != state['period_end']):
+                raise Error('existing-period plan must preserve successful state bounds')
         if state['generation'] != plan['state_generation']:
             if journal and state['generation'] == plan['state_generation'] + 1 and state['period_end'] == plan['period_end']:
                 validate_plan(plan, args.calendar)
@@ -1405,6 +1716,8 @@ def apply(args):
                 print('status: already completed; recovered final checkpoint')
                 return 0
             raise Error('state changed; regenerate preview')
+        for previous in state['meetings']:
+            validate_composite_record(previous, config)
         validate_plan(plan, args.calendar)
         if any(a['rename_requested'] and not a['rename_blocked'] and a['proposed_path'] != a['path'] for a in plan['artifacts']) and not args.allow_source_renames:
             raise Error('approved plan includes source renames; additionally pass --allow-source-renames')
@@ -1420,7 +1733,20 @@ def apply(args):
                 state['meetings'] = list(records.values())
                 continue
             record = dict(event=meeting['event'], status=meeting['status'], reason=meeting['reason'], imported_path=meeting['imported_path'], artifacts=[a for a in plan['artifacts'] if a['id'] in meeting['artifact_ids']])
-            if meeting['status'] == 'ready':
+            if records.get(event_key, {}).get('composite'):
+                record['composite'] = records[event_key]['composite']
+            if meeting['status'] == 'composite-publication':
+                publication = meeting['composite_publication']
+                journal['operations'].append(dict(kind='composite', event_key=event_key, destination=publication['primary'], publication=copy.deepcopy(publication)))
+                save_journal(journal_path, journal)
+                validate_granola_inventories(config)
+                validate_obs_bindings(record['artifacts'])
+                def validate_publication_members():
+                    validate_granola_inventories(config)
+                    validate_composite_record(dict(composite=meeting['composite_candidate'], artifacts=record['artifacts']), config)
+                composite.publish_reviewed(publication, lock, roots=[s['path'] for s in config['sources']], validate_members=validate_publication_members)
+                record.update(status='imported', reason='', imported_path=publication['primary'], composite=meeting['composite_candidate'])
+            elif meeting['status'] == 'ready':
                 selected = next(t for t in meeting['transcripts'] if t['id'] == meeting['selected_transcript'])
                 out = Path(config['destination']) / event_key
                 destination = out / 'transcript.md'
@@ -1433,11 +1759,15 @@ def apply(args):
                 journal['operations'].append(dict(kind='import', event_key=event_key, destination=str(destination), sha256=digest(output)))
                 save_journal(journal_path, journal)
                 failpoint('before-import')
-                if file_digest(source) != selected['sha256']:
+                checkpoint('before-import')
+                if selected.get('format') == 'external_obs':
+                    prepare_snapshot(selected, meeting['event']['title'])
+                elif file_digest(source) != selected['sha256']:
                     raise Error('transcript changed immediately before import; regenerate preview')
                 def prepare_reviewed_snapshot():
                     prepared = prepare_snapshot(selected, meeting['event']['title'])
                     validate_granola_inventories(config)
+                    validate_obs_bindings(record['artifacts'])
                     return prepared
                 exclusive_import(source, out, output, settings, prepare=prepare_reviewed_snapshot)
                 failpoint('after-import')
@@ -1459,6 +1789,7 @@ def apply(args):
                 # detect a recorder/transcriber becoming active during earlier imports.
                 if source.resolve() != source or source.parent != destination.parent or artifact_snapshot(source, True) != artifact['snapshot']:
                     raise Error('source changed immediately before rename; regenerate preview')
+                validate_obs_bindings([artifact])
                 # Keep the small processing/identity check LAST, after potentially long media hashes.
                 if not artifact['idle_attested'] or not artifact['safe']:
                     raise Error('source is not verifiably idle immediately before rename')
@@ -1481,12 +1812,17 @@ def apply(args):
                         raise Error('cannot verify rename result; manual reconciliation required')
                 failpoint('after-rename')
                 relocate_artifact(artifact, destination)
+            validate_obs_bindings(record['artifacts'])
+            validate_composite_record(record, config)
             records[event_key] = record
             state['meetings'] = list(records.values())
             state['initial_start'] = plan['initial_start']
             save_state(project, state, journal_path, journal)
         checkpoint('before-final-watermark')
         validate_granola_inventories(config)
+        validate_obs_bindings([a for record in records.values() for a in record['artifacts']])
+        for record in records.values():
+            validate_composite_record(record, config)
         state['period_end'] = plan['period_end']
         state['generation'] += 1
         state['initial_start'] = plan['initial_start']

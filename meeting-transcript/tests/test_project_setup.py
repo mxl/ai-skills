@@ -9,7 +9,7 @@ import unittest
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / 'scripts' / 'meeting_transcript.py'
-RULES = (b'/.granola/', b'/.meeting-transcript/meeting-transcript.lock')
+RULES = (b'/.granola/', b'/.meeting-transcript/meeting-transcript.lock', b'/.meeting-transcript/transcript-archive/')
 
 
 class ProjectSetupTests(unittest.TestCase):
@@ -55,7 +55,18 @@ class ProjectSetupTests(unittest.TestCase):
     def test_equivalent_existing_rules_are_not_duplicated(self):
         for granola in (b'.granola', b'.granola/', b'/.granola', b'/.granola/'):
             with self.subTest(granola=granola):
-                content = b'# keep\n' + granola + b'\n.meeting-transcript/meeting-transcript.lock\n'
+                content = b'# keep\n' + granola + b'\n.meeting-transcript/meeting-transcript.lock\n.meeting-transcript/transcript-archive/\n'
+                self.ignore.write_bytes(content)
+                before = self.ignore.stat().st_mtime_ns
+                self.setup_project()
+                self.assertEqual(self.ignore.read_bytes(), content)
+                self.assertEqual(self.ignore.stat().st_mtime_ns, before)
+
+    def test_equivalent_archive_directory_rules_are_not_duplicated(self):
+        for archive in (b'.meeting-transcript/transcript-archive', b'.meeting-transcript/transcript-archive/',
+                        b'/.meeting-transcript/transcript-archive', b'/.meeting-transcript/transcript-archive/'):
+            with self.subTest(archive=archive):
+                content = b'/.granola/\r\n/.meeting-transcript/meeting-transcript.lock\r\n' + archive + b'\r\n'
                 self.ignore.write_bytes(content)
                 before = self.ignore.stat().st_mtime_ns
                 self.setup_project()
@@ -110,6 +121,7 @@ class ProjectSetupTests(unittest.TestCase):
         self.assertEqual((self.ignore.read_bytes(), self.ignore.stat().st_mtime_ns), before)
         for name, ignored in [('.granola/export.md', True),
                               ('.meeting-transcript/meeting-transcript.lock', True),
+                              ('.meeting-transcript/transcript-archive/key/hash/transcript.md', True),
                               ('.meeting-transcript/state.md', False),
                               ('.meeting-transcript/plans/review.md', False),
                               ('meetings/meeting/transcript.md', False)]:

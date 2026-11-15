@@ -195,6 +195,8 @@ def prepare_import(source_path: Path) -> tuple[dict, bytes]:
 def import_command(args) -> int:
     source_path = Path(args.source).expanduser().resolve()
     meeting, output = prepare_import(source_path)
+    if meeting['source'] == 'composite':
+        raise MeetingError('composite imports require an explicit validated recipe and approved composite publication API')
     destination = Path(args.out).expanduser().resolve() / "transcript.md"
     existed = destination.exists()
     changed = not existed or read_bytes(destination) != output
@@ -299,10 +301,14 @@ def build_parser() -> argparse.ArgumentParser:
     preview.add_argument("--source-acquisition-incomplete", action="append", choices=("obs", "amanu", "granola"), default=[], help="source type whose caller-managed acquisition failed/incomplete; preview only, apply is blocked")
     preview.add_argument("--since")
     preview.add_argument("--until")
+    preview.add_argument("--existing-period", action="store_true", help="review successful state's fixed initial_start/period_end without advancing its boundary; incompatible with --since/--until")
     preview.add_argument("--match", action="append", default=[], help="artifact-id=event-key")
     preview.add_argument("--transcript", action="append", default=[], help="event-key=transcript-id")
     preview.add_argument("--decline", action="append", default=[], help="event-key")
     preview.add_argument("--select", action="append", help="event-key; default all visible meetings")
+    preview.add_argument("--obs-transcript", action="append", default=[], help="artifact-id=/absolute/canonical.md (source: obs)")
+    preview.add_argument("--composite-transcript", action="append", default=[], help="event-key=/absolute/recipe.md; explicitly select a mechanically validated source: composite candidate")
+    preview.add_argument("--rename-name", action="append", default=[], help="artifact-id=basename, including the unchanged OBS extension; requires --rename")
     preview.add_argument("--rename", action="append", default=[], help="artifact-id")
     preview.add_argument("--idle-source", action="append", default=[], help="artifact-id: attest owning recorder/transcriber is idle and will not restart for this selected source until the operation finishes")
     preview.add_argument("--accept-update", action="append", default=[], help="event-key")

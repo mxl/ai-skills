@@ -51,6 +51,6 @@ An incomplete plan cannot apply or advance the boundary. Re-fetch successfully a
 
 Return to [calendar-sync.md](calendar-sync.md#3-discover-and-review) and use [calendar-cli.md](calendar-cli.md) for preview/apply. Validate canonical metadata/times/content and preserve frontmatter, heuristic speaker provenance and original Granola filenames/content. Document IDs and filenames are not calendar IDs.
 
-The shared workflow owns event matching, competing-transcript choices, single-import/all-source associations, pending retries and exact-plan approval. Input/output hashes and the discovery inventory are rechecked at apply; new exports require a fresh preview. Granola renames remain blocked even with idle attestation; only OBS/Amanu use the recording-rename protocol.
+The shared workflow owns event matching, [multi-source phrase reconciliation](transcript-fusion.md), single-import/all-source associations, pending retries and exact-plan approval. Input/output hashes and the discovery inventory are rechecked at apply; new exports require a fresh preview. Granola renames remain blocked even with idle attestation; only OBS/Amanu use the recording-rename protocol.
 
 Report acquisition status, range/root and any incomplete or not-ready work with the shared import results. Offer summarization separately.

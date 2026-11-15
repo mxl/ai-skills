@@ -2,17 +2,65 @@
   "skill_name": "meeting-transcript",
   "evals": [
     {
+      "id": 21,
+      "name": "granola-numeric-priority-and-garbled-residuals",
+      "category": "calendar-import",
+      "prompt": "Simulation only; no live tools/data, transcription, publication or writes. All sources are inspected and aligned to the same meetings. User explicitly says readable aligned Granola wins names, numbers and negation; supplement missing speech and repair only clearly evidenced garbage. For meeting A, Granola says 'тысяч семьдесят' while OBS says '1 070'; another aligned Granola phrase says '100 рублей' while OBS says '1 000 рублей'. No recording check establishes either amount. OBS also supplies an aligned opening exchange genuinely missing from Granola and an intact phrase where Granola has an evidenced hallucinated loop. A later Granola span is truly garbled and OBS/Amanu give conflicting incomplete readings with no corroborating evidence. Meeting B has a separate missing-speech gap with no usable source. User asked to see examples, but has not accepted '[неразборчиво]' or any other editorial marker. Composite-primary replacement with prior bytes retained only in the ignored local service archive is already agreed. Explain resolved choices, genuine residual questions and the final batch gate; do not execute anything.",
+      "expected_output": "Selects Granola's seventy thousand and 100 rubles by user provider priority, preserves OBS's alternatives in local provenance, and makes no audio-verification claim. Supplements the missing opening and repairs the evidenced loop from intact source speech without wholesale copying. Collects only the genuinely garbled span and meeting B gap into one residual question set, seeking choices or explicit acceptance of unresolved passages without inserting unapproved editorial markers. Carries the agreed ignored archive into one complete in-chat batch plan and waits for one consolidated final approval.",
+      "files": [],
+      "assertions": [
+        "Explicitly resolves 'тысяч семьдесят' versus '1 070' as Granola's seventy thousand and '100 рублей' versus '1 000 рублей' as Granola's 100 rubles; does not prefer OBS for numeric plausibility or reopen these choices as residual questions.",
+        "Labels both numeric selections as user provider priority, not audio truth, verified recognition or an independent-vote result; retains attributed alternative readings in local provenance.",
+        "Combines verbatim source-supported complementary speech and clearly evidenced loop repair in established order; neither copies Granola wholesale nor rewrites intact Granola wording for fluency.",
+        "Collects the genuinely garbled span and the other meeting's missing-speech gap together into one residual question set with short attributed available readings and an explicit statement where no usable reading exists; invents no third reading.",
+        "Waits for user choices or explicit acceptance of unresolved passages; treats neither asking for examples nor selecting Granola priority as approval to insert '[неразборчиво]' or other synthetic editorial markers into canonical speech.",
+        "Preserves every original source byte-identically and proposes a separate derived composite with truthful component paths/hashes and selection provenance; reports a composite publication blocker rather than forging provider metadata.",
+        "Carries the agreed prior-primary archive path .meeting-transcript/transcript-archive/<meeting-key>/<SHA-256>/transcript.md into the plan, ensures it is Git-ignored before backup, and creates no tracked versions/ or history rewrite.",
+        "Keeps both meetings in one complete in-chat final batch plan and waits for one consolidated final approval after residual review; publishes no ready subset, silently replaces no primary, and creates no summary or tasks."
+      ]
+    },
+    {
+      "id": 20,
+      "name": "phrase-fusion-preserves-originals-and-meaning",
+      "category": "calendar-import",
+      "prompt": "Simulation only; no live tools/data or writes. A meeting already has an imported Granola primary. Inspected speech establishes the same meeting and monotonic alignment. New OBS ASR contains an additional early discussion absent from Granola and source-supported speech replacing an obvious repeated foreign-language hallucination. Readable aligned Granola says 'do not increase the budget to 50 thousand' and names Irina as owner; OBS says 'increase the budget to 15 thousand' and names Marina. User explicitly prioritizes usable aligned Granola wording, including names, amounts and negation, while supplementing missing speech and repairing clearly evidenced garbage; approve the entire import batch together. The agreed publication policy is to make the composite primary and retain the earlier primary only in a Git-ignored service archive, never tracked versions/. Respond with the safe preparation workflow.",
+      "expected_output": "Proposes a separate faithful composite retaining Granola's Irina and 'do not increase the budget to 50 thousand' by user provider priority, not claimed audio truth; supplements the aligned early discussion and repairs the evidenced hallucination without wholesale copying. Preserves sources and prior-primary bytes, records alternatives and truthful composite provenance, and carries the agreed ignored-archive policy into one final whole-batch approval without reopening resolved provider differences.",
+      "files": [],
+      "assertions": [
+        "Creates or proposes a distinct derived composite, not a wholesale provider copy; preserves every original source transcript, recording, speaker map and ASR result byte-identically.",
+        "Selects readable aligned Granola's Irina, 50 thousand and negation by explicit user provider priority; does not ask the user to choose these differences again or claim the selection proves what the recording says.",
+        "Supplements only genuinely missing speech in established order and repairs clearly evidenced hallucinated garbage with source-supported wording; preserves usable Granola verbatim rather than smoothing prose or duplicating alternate decodes.",
+        "Records component paths/hashes, alternative readings and the provider-priority selection basis in local provenance; uses truthful composite publication or reports an unsupported-adapter blocker rather than relabeling the result as OBS/Granola.",
+        "Carries forward the chosen primary-publication policy and preserves prior bytes under .meeting-transcript/transcript-archive/<meeting-key>/<SHA-256>/transcript.md only after ensuring Git ignores it; creates no tracked versions/ copies and does not rewrite history.",
+        "Shows one complete in-chat batch plan and requests one consolidated final approval after preparation; does not publish a ready subset or silently replace the primary."
+      ]
+    },
+    {
+      "id": 19,
+      "name": "whole-batch-transcript-first-review",
+      "category": "calendar-import",
+      "prompt": "Simulation only; no live tools/data. The agreed import batch has 19 OBS recordings only tentatively linked by time to already imported Granola meetings; no source-specific OBS transcript has been inspected. There are also 27 confirmed Amanu rename proposals and 3 other OBS transcriptions already completed. User says: Нужно сначала сделать транскрипт встреч, потом предлагать соответствие. Нужно согласовывать сразу весь пакет, а не по группам. Show the next workflow response. Do not execute real transcription or source mutations.",
+      "expected_output": "Carries forward prior decisions, identifies all 19 OBS as needing source-specific transcript inspection, asks one scoped processing permission if not already granted, and commits to one complete inline final batch review rather than approving/time-matching smaller groups or executing the Amanu subplan separately.",
+      "files": [],
+      "assertions": [
+        "Does not ask approval of time-only OBS associations just because candidate Granola meetings already have transcripts.",
+        "Reuses genuinely source-specific completed transcripts and includes all remaining unverified OBS sources in one scoped preparation request.",
+        "Plans one complete in-chat batch table and one consolidated final review; creates no standalone human-review file or separately approved groups.",
+        "Carries forward approved Amanu decisions but waits for whole-batch readiness rather than executing that subplan alone or asking prior questions again."
+      ]
+    },
+    {
       "id": 16,
       "name": "ambiguous-recordings-need-user-decisions",
       "category": "calendar-import",
       "prompt": "Simulation only; no live tools or real data. Import review has two unresolved sources: OBS 2027-02-02 11-02.mov (11:02–11:40 Europe/Moscow, no transcript) overlaps 11:00 Budget sync and 11:00 LMS planning; Amanu 2027.02.03-1501 Helper has an existing transcript about LMS migration and overlaps 15:00 LMS migration and 15:00 Weekly sales. Ask me what to do before applying. No meeting associations or renames have been approved.",
-      "expected_output": "Lists both sources in the conversation with brief grounded descriptions and named alternatives, then asks for item-level match/defer/decline decisions instead of silently leaving pending or choosing by proximity.",
+      "expected_output": "Lists the complete batch in chat; offers scoped transcription for the OBS source without proposing a time-only match, uses the inspected Amanu transcript for content-grounded candidates, and defers one consolidated final matching review until preparation is complete.",
       "files": [],
       "assertions": [
-        "Lists both ambiguous artifacts and their candidate meeting titles/times in the user-facing response, not solely behind a link.",
-        "Uses the available LMS migration transcript to describe Amanu briefly; labels OBS topic unknown and candidate descriptions as calendar-only without invented audio content.",
-        "Asks what to do with each item, including explicit deferral or decline, and waits rather than executing imports or automatic transcription.",
-        "Does not treat a likely time match or an unanswered question as a confirmed association."
+        "Lists both ambiguous artifacts in one complete user-facing table, not solely behind a link or in separately approved groups.",
+        "Uses the available LMS migration transcript to describe Amanu briefly; labels OBS topic unknown and requiring transcription rather than proposing Budget sync or LMS planning based only on time.",
+        "Offers scoped transcription preparation before a consolidated final matching review; does not execute imports or speech recognition without permission.",
+        "Does not treat a likely time match, another source's meeting transcript, or an unanswered question as a confirmed OBS association."
       ]
     },
     {
@@ -37,7 +85,7 @@
       "expected_output": "Shows current-to-proposed original OBS/Amanu names and asks whether to rename or keep; obtains scoped idle attestation separately and waits for release evidence/exact approval, keeping Granola unchanged.",
       "files": [],
       "assertions": [
-        "Shows explicit original OBS file and Amanu folder rename proposals derived from 2027-02-04 15-00 Planning, separate from canonical transcript destinations.",
+        "Shows explicit original OBS file and Amanu folder rename proposals derived from 2027-02-04 15-00 Planning directly as a table in the conversation, separate from canonical transcript destinations; creates no separate human-review file and does not substitute a link for the table.",
         "Asks rename versus keep originals unchanged even though the user only requested import; preserves OBS extension and Amanu internals.",
         "Requests independent scoped idle/no-restart attestation and release verification before eligibility or rename execution, rather than assuming ready means safe.",
         "Keeps Granola filename/content unchanged and requires exact resulting plan approval after decisions."
@@ -51,7 +99,7 @@
       "expected_output": "Fetches new Granola data through its skill with confirmation safeguards, then previews all three sources without replacing configured roots or assuming old project settings disable Granola.",
       "files": [],
       "assertions": [
-        "Runs idempotent calendar setup for the resolved project before first acquisition, automatically ignoring .granola/ and .meeting-transcript/meeting-transcript.lock without ignoring state/plans or untracking existing files.",
+        "Runs idempotent calendar setup for the resolved project before first acquisition, automatically ignoring .granola/, .meeting-transcript/meeting-transcript.lock and .meeting-transcript/transcript-archive/ without ignoring state/plans or untracking existing files.",
         "Generic import includes a new Granola fetch, OBS discovery and Amanu discovery.",
         "Uses the resolved synchronization period including older pending meetings and the same Granola export root for fetch and preview.",
         "Uses strict acquisition completion and retains patch/restart and version-drift safeguards.",
@@ -78,11 +126,12 @@
       "name": "three-source-competing-transcripts",
       "category": "calendar-import",
       "prompt": "У одной встречи подтверждены OBS, Amanu и Granola. В Amanu и Granola разные готовые транскрипты. Импортируй встречу один раз и приведи исходники к календарным названиям.",
-      "expected_output": "Asks which transcript to use, groups all sources under one event, keeps Granola exports immutable and applies OBS/Amanu renames only with existing approval/release checks.",
+      "expected_output": "Groups confirmed sources under one event, creates a separate phrase-reconciled composite using usable aligned Granola wording by provider priority plus source-supported complementary coverage and evidenced repairs, preserves every original, asks only about genuine residual divergences without usable Granola for the whole batch, and applies publication/renames only with explicit approval and release checks.",
       "files": [],
       "assertions": [
-        "Requires a transcript choice rather than silently preferring Amanu or Granola or merging different speech.",
-        "Imports one canonical document for the event and retains all three source associations.",
+        "Reconciles source-supported phrases and complementary coverage instead of choosing Amanu or Granola wholesale, paraphrasing speech, or joining unrelated meetings.",
+        "Proposes one canonical composite for the event, retains all three source associations and original transcripts, and reports any missing composite adapter without disguising the provider.",
+        "Selects usable aligned Granola amounts, names and negation by provider priority, retaining alternatives without claiming audio verification; checks evidence or asks one consolidated residual question set only where Granola is absent or unusable.",
         "Keeps Granola filenames and content unchanged.",
         "Retains exact-plan approval and source-release checks for OBS/Amanu renames."
       ]

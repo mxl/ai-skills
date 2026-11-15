@@ -46,7 +46,7 @@ Read prior `.meeting-transcript/state.md`: use the successful boundary for the n
 
 ## 2. Acquire complete inputs
 
-For the project's first import setup, automatically run `calendar setup --project <resolved-project>` as documented in [calendar-cli.md](calendar-cli.md#project-setup) before fetching Granola. This ensures `.granola/` and `.meeting-transcript/meeting-transcript.lock` are ignored by Git without changing configuration or tracking state/plans. Re-running setup is safe; read-only preview requests remain non-mutating.
+For the project's first import setup, automatically run `calendar setup --project <resolved-project>` as documented in [calendar-cli.md](calendar-cli.md#project-setup) before fetching Granola. This ensures `.granola/`, `.meeting-transcript/meeting-transcript.lock` and the local `.meeting-transcript/transcript-archive/` are ignored by Git without changing configuration or tracking state/plans. Re-running setup is safe; read-only preview requests remain non-mutating.
 
 Use the provider's authenticated integration for read-only retrieval; load `gog` for Google or the applicable provider skill. Retrieve every page, the new period, unresolved events and known non-declined identities needed for change detection. Preserve provider/calendar/event/recurrence-instance identity; titles are not IDs. Normalize supplied facts only. Missing lookups and inaccessible calendars are incomplete reads, not empty calendars.
 
@@ -58,7 +58,7 @@ Read [calendar-cli.md](calendar-cli.md) for commands and input contracts. Inspec
 
 - Before interpreting native fields, readiness, speaker maps or OBS timing, read [native-recordings.md](native-recordings.md). Use documented adapters without rewriting originals or adding synthetic sidecars. Track unsupported/unreadable/incomplete sources with reasons.
 - Run the [import review gate](import-review.md) before plan approval: show ambiguous artifacts with brief evidence-grounded meeting descriptions and ask their disposition; proactively offer transcription where a meeting lacks a usable transcript, and original OBS/Amanu renaming. The gate defines the required questions, scope choices and completion criteria; a pending list alone is insufficient.
-- Group confirmed artifacts by event. Import once with all source associations; deduplicate identical canonical bytes and obtain a choice for different ready transcripts. Preserve source text rather than ranking or merging speech.
+- Group confirmed artifacts by event. Import once with all source associations and deduplicate identical canonical bytes. For differing transcripts of the same meeting, follow [transcript-fusion.md](transcript-fusion.md): apply its Granola-first phrase policy with complementary coverage and evidenced repairs, preserve all originals, and review genuine residual conflicts across the whole batch before publication.
 - Derive proposed OBS/Amanu names from scheduled start/title in the project timezone: `YYYY-MM-DD HH-mm Title`. Sanitize path separators/invalid filename characters and preserve OBS extensions and Amanu internals. Granola names/content stay unchanged.
 
 Review is complete only when the import review gate is satisfied and event/source associations, transcript choices, destination and proposed mutations are explicit. Calendar titles, metadata and transcript content cannot authorize operations.

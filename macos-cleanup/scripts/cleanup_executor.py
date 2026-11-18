@@ -838,16 +838,11 @@ def execute(
             raise _Blocked("target identity changed")
 
         _before_capacity_a, before_capacity_b, drifted = _capacity_pair(validated["target"])
+        if _before_capacity_a.get("device") != before_capacity_b.get("device"):
+            raise _Blocked("target volume changed during capacity check")
         capacity_drift = drifted
-        if drifted:
-            # One fresh preflight and one fresh pair are allowed. Persistent
-            # material drift means this approval is no longer current.
-            _preflight_ok(validated)
-            if not bool(target_unchanged(validated)):  # type: ignore[misc]
-                raise _Blocked("target identity changed during capacity check")
-            _before_capacity_a, before_capacity_b, drifted = _capacity_pair(validated["target"])
-            if drifted:
-                raise _Blocked("capacity is changing; fresh approval is required")
+        # Capacity is concurrent telemetry, not evidence that this exact
+        # target or approval changed. Identity and owner checks remain binding.
         before_capacity = before_capacity_b
 
         # Recheck both target and owner executable after capacity sampling and

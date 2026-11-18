@@ -16,9 +16,9 @@ Read before storage audits. Use the Implemented Scope table below to distinguish
 
 ## Capability Discovery
 
-For broad `cleanup`, run `scripts/audit-all.sh` from the active project, using its resolved absolute skill path. It delegates to the Python orchestrator, validates JSON records, supervises guarded process groups, preserves valid partial results and writes private reports. Use `--modules <comma-separated-list>` for a fresh subset run; this is not a complete cleanup audit. Read `references/inventory-schema.md` before consuming records.
+For broad `cleanup`, start `scripts/audit-all.sh --modules capabilities,caches,cloud` from the active project, using its resolved absolute skill path. Separately use the dedicated [Docker workflow](docker-workflow.md) `review` when Docker is available; report unavailable Docker evidence rather than repeating a full audit. The orchestrator validates JSON records, supervises guarded process groups, preserves valid partial results and writes private reports. This fast staged coverage is scoped/`PARTIAL`, not a complete cleanup audit. Expand to other modules and deeper scope when explicitly requested or initial useful candidates are insufficient. Read `references/inventory-schema.md` before consuming records.
 
-The default and maximum module timeout is 3600 seconds. `--timeout` or `MACOS_CLEANUP_MODULE_TIMEOUT` can explicitly select a lower limit. This is per module, not the total audit duration: for a default four-module run, set the calling tool's outer timeout to at least 14520000 milliseconds (four hours plus two minutes for overhead), rather than relying on its 120000-millisecond default. For subsets or explicit overrides, budget the module count times the selected timeout plus overhead. If the tool cannot wait that long, use its supported supervised background execution and poll the same run; do not launch duplicate audits merely because the foreground wait expired. Cloud traversal hard limits remain unchanged.
+The default and maximum module timeout is 3600 seconds. `--timeout` or `MACOS_CLEANUP_MODULE_TIMEOUT` can explicitly select a lower limit. This is per module, not the total audit duration: budget the number of selected modules multiplied by the selected per-module timeout, plus orchestration overhead, in the calling tool's timeout. If it cannot wait that long, use supported supervised background execution and retain the same run; do not launch duplicate audits merely because the foreground wait expired. Cloud traversal hard limits remain unchanged.
 
 The existing shell modules are collectors, not safe standalone entry points. For a narrow filesystem collector, launch it through `python3 scripts/audit_runtime.py --guard-exec /bin/sh <collector> <arguments>` using resolved paths. No content searches, hashes, previews, or broad recursive `$HOME` scans are part of ordinary audit. Do not silently fall back to an unguarded collector if Python or the Darwin policy is unavailable.
 
@@ -47,7 +47,7 @@ Unit/fixture tests are not a live File Provider integration test or an agent ben
 
 Build a high-level topology before drilling down. Discover the target volume and home location without recursively traversing the entire home. Start with narrow local roots and expand only material categories under the guard. Do not assume `--target` for capacity authorizes content inspection at that path.
 
-Cover these classes when present:
+For a requested full audit, cover these classes when present; otherwise inspect only the scope needed for the request:
 
 - personal media and documents;
 - cloud-local and placeholder data;
@@ -66,7 +66,7 @@ Do not use access time as proof of use. Prefer owner metadata, current processes
 
 ## Application and Package Audit
 
-For broad `cleanup`, audit GUI apps and package managers. For named `uninstall`, restrict scope to the named apps.
+Audit GUI apps and package managers for an explicit full audit, when requested, or when initial useful candidates are insufficient. For named `uninstall`, restrict scope to the named apps.
 
 For GUI apps, collect bundle path, allocated size, install/update evidence, Spotlight last-used metadata, exact running processes, cask ownership, helpers, launch jobs, extensions, and app-data candidates. Null Spotlight metadata is missing evidence, not proof of non-use.
 

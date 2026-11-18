@@ -224,16 +224,30 @@ class ExecutorTests(unittest.TestCase):
             result = self.execute(journal_dir=str(Path(self.journal_temp.name) / "ancestor-journal"))
         self.assertEqual(result["status"], "UNCHANGED")
 
-    def test_capacity_drift_retries_once_then_blocks(self):
-        samples = iter((100, 50, 90, 40))
+    def test_capacity_drift_in_either_direction_is_telemetry(self):
+        for index, values in enumerate(((100, 50, 50), (50, 100, 100))):
+            with self.subTest(values=values):
+                samples = iter(values)
 
-        def capacity(_target):
-            return {"device": 1, "available_bytes": next(samples), "total_bytes": 1000}
+                def capacity(_target):
+                    return {"device": 1, "available_bytes": next(samples), "total_bytes": 1000}
 
-        with mock.patch.object(cleanup_executor, "_capacity_sample", side_effect=capacity):
+                self.run.reset_mock()
+                with mock.patch.object(cleanup_executor, "_capacity_sample", side_effect=capacity):
+                    result = self.execute(journal_dir=str(Path(self.journal_temp.name) / f"drift-{index}"))
+                self.assertEqual(result["status"], "UNCHANGED")
+                self.assertTrue(result["concurrent_capacity_drift"])
+                self.run.assert_called_once()
+                journal = Path(self.journal_temp.name) / f"drift-{index}" / (self.digest + ".jsonl")
+                self.assertTrue(json.loads(journal.read_text().splitlines()[-1])["concurrent_capacity_drift"])
+
+    def test_capacity_volume_change_blocks_dispatch(self):
+        samples = iter(({"device": 1, "available_bytes": 100, "total_bytes": 1000},
+                        {"device": 2, "available_bytes": 100, "total_bytes": 1000}))
+        with mock.patch.object(cleanup_executor, "_capacity_sample", side_effect=lambda _: next(samples)):
             result = self.execute()
         self.assertEqual(result["status"], "BLOCKED")
-        self.assertIn("capacity", result["reason"])
+        self.assertIn("volume changed", result["reason"])
         self.run.assert_not_called()
 
     def test_actual_contract_plan_and_complete_adapter_environment(self):

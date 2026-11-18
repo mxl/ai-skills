@@ -87,7 +87,7 @@ def execute(plan: dict, *, confirmed_digest: str, journal_dir: str,
             now: float | None = None) -> dict: ...
 ```
 
-Executions are one plan at a time and invoked only after an exact human choice. Validate digest, TTL, supported action and absolute paths; establish guard; run fresh adapter preflight; recapture target and executable identity; compare capacity samples on the same volume; block material continuing drift. No arbitrary cleanup callbacks or registry loaded from disk in production.
+Executions are one plan at a time and invoked only after an exact human choice. Validate digest, TTL, supported action and absolute paths; establish guard; run fresh adapter preflight; recapture target and executable identity; compare capacity samples on the same volume. Record capacity drift as telemetry, not a standalone blocker; missing samples or a changed volume identity may block. No arbitrary cleanup callbacks or registry loaded from disk in production.
 
 Reserve a single-use plan-digest journal BEFORE owner mutation with exclusive creation and private no-symlink storage. Replay, including an interrupted previous attempt, is blocked pending reconciliation. Do not retry automatically. Use only trusted `build_command` through the runtime with bounded timeout and explicit env; no shell, rm, sudo, process termination of user apps or cloud eviction.
 

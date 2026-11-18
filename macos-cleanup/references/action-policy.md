@@ -2,7 +2,7 @@
 
 ## Action Matrix
 
-Include every material storage class in analysis. Whether it may be proposed or executed depends on ownership, recoverability, sync state, and activity.
+Scope analysis to the request: broad cleanup starts with a fast staged subset; expand for an explicit full audit or insufficient initial useful candidates. Whether an exact target may be proposed or executed depends on ownership, recoverability, sync state, and activity.
 
 | Class | Analyze | Propose | Execute after approval |
 |---|---|---|---|
@@ -19,7 +19,7 @@ Include every material storage class in analysis. Whether it may be proposed or 
 | System/APFS sealed data | Yes | Supported maintenance only | Never raw-delete; use documented OS tooling or administrator handoff |
 | Credentials/secrets | Count and aggregate | Exact path only on explicit request | Dedicated confirmation; never expose contents or mix with temporary-file cleanup |
 
-An analysis without material candidates is incomplete. A proposal is not approval. An exact approval does not authorize sibling paths or related data.
+If initial analysis yields insufficient useful candidates, expand or report concrete coverage blockers. A proposal is not approval. An exact approval does not authorize sibling paths or related data.
 
 ## Owner-Aware Procedures
 

@@ -1,0 +1,30 @@
+name: macOS cleanup validation
+
+on:
+  pull_request:
+    paths:
+      - 'macos-cleanup/**'
+      - '.github/workflows/macos-cleanup-validation.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'macos-cleanup/**'
+      - '.github/workflows/macos-cleanup-validation.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate-macos-cleanup:
+    runs-on: macos-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Install ShellCheck
+        run: command -v shellcheck || brew install shellcheck
+      - name: Run fixture-only validation
+        run: sh macos-cleanup/tests/run-tests.sh

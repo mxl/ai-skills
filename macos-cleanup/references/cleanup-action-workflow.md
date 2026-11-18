@@ -18,7 +18,7 @@ Resolve `<skill>` to the installed skill directory and run from the user's activ
 
 The bundled executable action types are narrowly scoped uv cache pruning and Go build-cache cleaning. Busy or unknown writers, incomplete visibility, ambiguous scope or centralized environments remain blockers. uv requires an explicitly supported link mode; do not change environment variables to bypass review. Go clears inherited flags and external cache-program settings before its fixed build-cache-only command. Current environment settings alone cannot establish historical link relationships or shared environments.
 
-After approval of the displayed plan, pass its exact digest to the executor. Freshness is rechecked immediately before dispatch; journal reservation blocks replay of every attempted digest, including interrupted attempts. A new or changed plan needs fresh exact approval. A saved plan or a digest is not evidence of human consent.
+After approval of the displayed plan, pass its exact digest to the executor. Store plans and journals in the active project's private run directory. Freshness is rechecked immediately before dispatch; journal reservation blocks replay of every attempted digest, including interrupted attempts. Inspect the exact digest's private JSONL journal read-only: a started record without a terminal record requires reconciliation, not retry. A cache plan contains one action; independent unattempted plans may proceed under their original exact approval only while unchanged and unexpired. A new or changed plan needs fresh exact approval. A saved plan or a digest is not evidence of human consent.
 
 ## Owner-command fallback
 
@@ -28,7 +28,7 @@ Prefer a supported adapter. If missing, review-only or outside version policy, a
 2. Inspect installed `--help` or equivalent local documentation. Use only supported options; examples below are not executable recipes.
 3. Check the exact owner and known writers/dependents, including editors/gopls for Go. Missing visibility means unknown, not idle. An active writer blocks this target only; force flags cannot bypass it.
 4. Prefer owner dry-run, status, verify or inventory evidence. Show the exact command, target/scope, options, estimated benefit, recovery cost, exclusions and verification. Owner commands manage dynamic cache scope, not an immutable file list; do not promise the entire allocated size will be freed.
-5. Obtain separate explicit approval for that exact owner command through `question`; candidate selection or another group's approval is insufficient.
+5. Obtain explicit approval for that exact owner command through `question`; it may be part of one concrete set with separately disclosed risks. Candidate selection or approval of a different command is insufficient.
 6. Re-preflight identity, activity and capacity, then execute one approved command at a time, without shell wildcards or raw recursive deletion. Capture `df -k` and owner state before and after, using the parent skill's drift rules.
 7. Reconcile completed, partial, failed or unchanged state. After timeout/interruption, inspect current owner state before any newly approved attempt; never automatically retry or silently substitute another method.
 
@@ -38,7 +38,7 @@ This fallback excludes Docker volumes, cloud namespace deletion or eviction, mod
 
 ## Verification and limitations
 
-- The executor checks freshness, tool/target identity, owner evidence and capacity drift immediately before dispatch and uses only the trusted built-in command builder.
+- The executor checks freshness, tool/target identity, owner evidence and capacity immediately before dispatch and uses only the trusted built-in command builder. Capacity drift is recorded telemetry, not a standalone blocker; missing samples or changed volume identity can block.
 - Command success alone is insufficient: postcheck target metadata and owner/service health, and report failed/incomplete verification.
 - Record allocated/logical measurements, unknown estimated reclaim and observed available-space delta separately. Concurrent writes affect the last metric.
 - Process-scoped no-hydration protection remains enabled; it is not a sandbox for a malicious same-user process. Metadata fingerprints reduce stale-target risk but neither replace locks nor eliminate concurrency races.

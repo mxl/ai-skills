@@ -127,6 +127,51 @@ class CacheInventoryTests(unittest.TestCase):
         )
         self.assertEqual(self.run_inventory()[-1]["status"], "COMPLETE")
 
+    def test_cache_discovery_dispatches_only_read_only_owner_arguments(self):
+        # Each owner records the exact argv it receives. Mutating package/cache
+        # subcommands must never appear in the discovery dispatch.
+        log = self.root / "owner-dispatch.log"
+        for name in ("brew", "npm", "pnpm", "go", "uv"):
+            tool = self.bin / name
+            tool.write_text(
+                '#!/bin/sh\nprintf "%s|%s\\n" "$(basename "$0")" "$*" >> "$OWNER_LOG"\n'
+                'case "$(basename "$0"):$*" in\n'
+                '  "brew:--cache") ;;\n'
+                '  "npm:config get cache") ;;\n'
+                '  "pnpm:store path") ;;\n'
+                '  "go:env GOCACHE") ;;\n'
+                '  "uv:cache dir") ;;\n'
+                '  *) exit 9 ;;\n'
+                'esac\n'
+                'printf "%s\\n" "$FAKE_CACHE"\n'
+            )
+            tool.chmod(0o700)
+        self.env["OWNER_LOG"] = str(log)
+
+        records = self.run_inventory()
+
+        self.assertEqual(records[-1]["status"], "COMPLETE")
+        dispatched = log.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(
+            sorted(dispatched),
+            sorted(
+                [
+                    "brew|--cache",
+                    "go|env GOCACHE",
+                    "npm|config get cache",
+                    "pnpm|store path",
+                    "uv|cache dir",
+                ]
+            ),
+        )
+        for line in dispatched:
+            self.assertNotRegex(
+                line,
+                r"\b(verify|clean|prune|autoremove|uninstall|rm)\b",
+                "audit discovery dispatched a mutating owner subcommand",
+            )
+        self.assertTrue((self.cache / "payload").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

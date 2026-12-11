@@ -70,6 +70,8 @@ Tested assumptions:
 The adapter may discover npm, pnpm, or Homebrew version/configured-root
 metadata, but these owners never produce a runnable plan here. Their cleanup
 semantics, package/project activity, and recovery scope remain review-only.
+`npm cache verify` is a cache mutation (it rewrites/removes cache data), so it
+belongs to cleanup, not audit; do not add it to a read-only discovery probe.
 
 ## Writer and runtime safety
 

@@ -324,8 +324,42 @@ class FakeExecutorTests(unittest.TestCase):
         self.assertFalse(result["blocked"])
         self.assertEqual(result["capacity_after"][0]["size"], "9GB")
 
+    def test_fixed_commands_stay_non_force_and_scoped_to_containers_volumes_images(self):
+        # The teardown helper covers containers, volumes and images only. Every
+        # command it can build is non-force and scoped to that resource class,
+        # so a forcing or build-cache action cannot come out of this plan.
+        for action, resource in (
+            ("container_rm", A),
+            ("image_rm", IMAGE),
+            ("volume_rm", "proj-data"),
+            ("stop", A),
+        ):
+            with self.subTest(action=action):
+                args = docker.command("desktop", action, resource)
+                self.assertNotIn("--force", args)
+                self.assertNotIn("-f", args)
+                self.assertNotIn("--volumes", args)
+
+        for resource in (A, IMAGE, "proj-data"):
+            for action in ("builder_prune", "buildx_prune", "system_prune"):
+                with self.subTest(action=action, resource=resource), \
+                        self.assertRaises(docker.Unavailable):
+                    docker.command("desktop", action, resource)
+
+        for extra in ("--force", "-f", "-a", "-af"):
+            forced = copy.deepcopy(self.plan)
+            forced["candidates"]["containers"].append(extra)
+            payload = docker.encoded(forced)
+            pathlib.Path(self.path).write_bytes(payload)
+            os.chmod(self.path, 0o600)
+            with self.subTest(extra=extra), self.assertRaises(docker.Unavailable):
+                docker.load_plan(
+                    self.path, "desktop", hashlib.sha256(payload).hexdigest()
+                )
+        self.assertFalse(self.calls)
+
     def test_plan_with_arbitrary_action_is_rejected(self):
-        self.plan["action"] = "docker system prune -a"
+        self.plan["action"] = "docker builder prune -af"
         payload = docker.encoded(self.plan)
         with open(self.path, "wb") as f:
             f.write(payload)

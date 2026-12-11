@@ -296,6 +296,33 @@ class ExecutorTests(unittest.TestCase):
         self.assertEqual(run_mock.call_args.kwargs["env"], expected_env)
         self.assertEqual(run_mock.call_args.kwargs["guarded"], True)
 
+    def test_changed_or_extra_argv_is_refused_before_dispatch(self):
+        # The trusted builder is the only command source. A changed or more
+        # destructive argv is blocked before dispatch. The journal durably
+        # records a `started` reservation plus a terminal `BLOCKED` record, and
+        # the target is untouched.
+        for index, argv in enumerate(
+            (
+                [str(self.tool), "clean", "-cache", "-f"],
+                [str(self.tool), "rm", "-rf", str(self.cache)],
+            )
+        ):
+            with self.subTest(argv=argv):
+                self.run.reset_mock()
+                journal = Path(self.journal_temp.name) / f"intercept-{index}"
+                self.build.return_value = (argv, {"GOCACHE": str(self.cache)})
+                result = self.execute(journal_dir=str(journal))
+                self.assertEqual(result["status"], "BLOCKED")
+                self.run.assert_not_called()
+                records = [
+                    json.loads(line)
+                    for line in (journal / (self.digest + ".jsonl")).read_text().splitlines()
+                ]
+                self.assertEqual([r["stage"] for r in records], ["started", "terminal"])
+                self.assertEqual(records[0]["status"], "PARTIAL")
+                self.assertEqual(records[-1]["status"], "BLOCKED")
+                self.assertTrue((self.cache / "entry").exists())
+
     def test_plan_expiry_is_rechecked_after_final_dispatch_guards(self):
         expiring = dict(self.plan, expires_at=101.0)
         with mock.patch.object(cleanup_executor.time, "monotonic", side_effect=(0.0, 0.0, 2.0)):

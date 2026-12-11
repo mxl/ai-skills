@@ -445,7 +445,12 @@ def _capture_target_unchecked(
     if (
         before["root"] != after["root"]
         or before["records"] != after["records"]
-        or ancestors_before != ancestors_after
+        # Ancestor directories are shared with unrelated writers (a temp home's
+        # parent, for example). Their volatile metadata (mtime/size/nlink/ctime)
+        # changes when a sibling entry is created or removed, which is not a
+        # change to this target's identity. Compare the stable identity keys
+        # used by target_unchanged instead of the full metadata.
+        or _stable_ancestors(ancestors_before) != _stable_ancestors(ancestors_after)
         or home_before != home_after
         or filesystem_root_before != filesystem_root_after
     ):
@@ -786,11 +791,15 @@ def plan_digest(plan: dict) -> str:
 _STABLE_ANCESTOR_KEYS = ("dev", "ino", "mode", "uid", "gid", "flags")
 
 
-def _stable_ancestor_fingerprint(state: dict[str, Any]) -> tuple[tuple[int, ...], ...]:
+def _stable_ancestors(ancestors: list[dict[str, int]]) -> tuple[tuple[int, ...], ...]:
     return tuple(
         tuple(metadata[key] for key in _STABLE_ANCESTOR_KEYS)
-        for metadata in state["ancestors"]
+        for metadata in ancestors
     )
+
+
+def _stable_ancestor_fingerprint(state: dict[str, Any]) -> tuple[tuple[int, ...], ...]:
+    return _stable_ancestors(state["ancestors"])
 
 
 def _target_state_unchanged(expected: dict[str, Any], current: dict[str, Any]) -> bool:

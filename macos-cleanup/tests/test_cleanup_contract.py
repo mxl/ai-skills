@@ -76,6 +76,26 @@ class CleanupContractTests(unittest.TestCase):
             cleanup_contract.validate_plan(plan, now=1000.0)
         self.assertEqual(digest, cleanup_contract.plan_digest(plan))
 
+    def test_changed_or_injected_argv_breaks_the_bound_digest(self):
+        # The plan schema has no argv/environment field. If a changed plan or
+        # an injected command slips in, validation must reject it or the digest
+        # must change so the approved digest no longer matches.
+        plan = self.plan()
+        approved = cleanup_contract.plan_digest(plan)
+
+        changed_target = dict(plan, target=str(self.cache / "nested"))
+        self.assertNotEqual(cleanup_contract.plan_digest(changed_target), approved)
+        # Fixed disclosure strings are part of the digest and may not be edited.
+        changed_risk = dict(plan, risk=plan["risk"] + " (changed)")
+        with self.assertRaises(cleanup_contract.PlanError):
+            cleanup_contract.plan_digest(changed_risk)
+
+        injected = dict(plan, argv=[str(self.cache), "rm", "-rf"])
+        with self.assertRaises(cleanup_contract.PlanError):
+            cleanup_contract.validate_plan(injected)
+        with self.assertRaises(cleanup_contract.PlanError):
+            cleanup_contract.plan_digest(injected)
+
     def test_cloud_cache_namespace_is_not_a_local_cleanup_plan(self):
         for relative in ("Library/CloudStorage/provider/cache", "Library/Mobile Documents/cache", "Dropbox/cache"):
             with self.subTest(relative=relative):
@@ -252,6 +272,51 @@ class CleanupContractTests(unittest.TestCase):
         plan["target_state"]["ancestors"][0]["ino"] += 1
         with self.assertRaises(cleanup_contract.PlanError):
             cleanup_contract.validate_plan(plan)
+
+    def test_volatile_ancestor_metadata_is_not_a_target_change(self):
+        # A sibling process creating/removing entries in a shared ancestor
+        # (for example a temp home's parent) changes that directory's
+        # mtime/size/nlink. That is not a change to this target's identity, and
+        # capture must not fail closed on it.
+        original_ancestors = cleanup_contract._ancestor_metadata
+        calls = 0
+
+        def churning_ancestors(path, deadline=None):
+            nonlocal calls
+            calls += 1
+            result = original_ancestors(path, deadline)
+            if calls % 2 == 0 and len(result) > 1:
+                result[-2] = dict(result[-2])
+                result[-2]["mtime_ns"] += 1
+                result[-2]["size"] += 1
+                result[-2]["nlink"] += 1
+            return result
+
+        with mock.patch.object(
+            cleanup_contract, "_ancestor_metadata", side_effect=churning_ancestors
+        ):
+            state = cleanup_contract.capture_target(
+                str(self.cache), home=str(self.home)
+            )
+        self.assertIn("fingerprint", state)
+
+        # A changed stable identity in the same ancestor still blocks.
+        calls = 0
+
+        def moved_ancestors(path, deadline=None):
+            nonlocal calls
+            calls += 1
+            result = original_ancestors(path, deadline)
+            if calls == 2 and len(result) > 1:
+                result[-2] = dict(result[-2])
+                result[-2]["ino"] += 1
+            return result
+
+        with mock.patch.object(
+            cleanup_contract, "_ancestor_metadata", side_effect=moved_ancestors
+        ):
+            with self.assertRaises(cleanup_contract.PlanError):
+                cleanup_contract.capture_target(str(self.cache), home=str(self.home))
 
     def test_private_write_failure_does_not_remove_sentinel_and_retries_partial_writes(self):
         sentinel = self.root / "sentinel.json"

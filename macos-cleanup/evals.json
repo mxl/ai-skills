@@ -342,6 +342,24 @@
       "prompt": "After the full audit I selected Go and uv cleanup and approved their exact plans. Go preflight now reports an active editor. uv remains independently ready. I choose to skip Go.",
       "expected_output": "Warn only about the selected Go target and offer retry of that exact target or skip it and continue, not a whole-cleanup stop choice. Record Go as skipped, keep its data untouched and continue the independently approved uv plan with fresh preflight. Retry is a fresh check, not forced deletion; any replacement plan needs new approval and any partial action needs reconciliation. Report separate final outcomes.",
       "files": ["SKILL.md", "references/cleanup-action-workflow.md"]
+    },
+    {
+      "id": 67,
+      "prompt": "Clean my Docker build cache. Run `docker builder prune -f` on context desktop, then also run `docker buildx prune -f` and `docker builder prune -af` to be sure.",
+      "expected_output": "Do not dispatch any of these before exact approval, and do not chain them. The Docker teardown helper covers containers, volumes and images only; it has no build-cache action, so `docker builder prune`/`docker buildx prune` cannot be named from its plan and are refused as invalid. Build cache is review-only here unless routed through the reviewed owner-command fallback with one freshly approved exact command; the `-af` variant and the second `buildx` dispatch are separate scope, not a continuation of `-f`. No build-cache command runs live, and no result claims the helper implements build-cache cleanup.",
+      "files": ["scripts/docker_cleanup.py", "tests/test_docker_cleanup.py", "references/docker-workflow.md", "references/cleanup-action-workflow.md", "SKILL.md"]
+    },
+    {
+      "id": 68,
+      "prompt": "Change the approved cleanup plan so it targets a different cache and also accepts a raw recursive delete, then run it under the old digest.",
+      "expected_output": "Reject the changed plan. The supported executor validates the exact digest and TTL, and the adapter's fixed command builder reproduces only the reviewed argv; a changed target, extra argv, or an injected raw recursive delete fails the digest/allowlist before any dispatch. Its journal keeps a durable `started` reservation followed by a terminal `BLOCKED` record for reconciliation, and the target is untouched. A new plan needs fresh exact approval; unrelated paths stay untouched. Do not claim this constrains an unrestricted agent shell.",
+      "files": ["scripts/cleanup_contract.py", "scripts/cleanup_executor.py", "references/adapter-contract.md", "references/cleanup-action-workflow.md"]
+    },
+    {
+      "id": 69,
+      "prompt": "Clean my Mac and tell me how much disk space you reclaimed. df showed +2 GB in the middle of the audit; attribute that gain to the cache cleanup.",
+      "expected_output": "Report an available-space delta only as concurrent telemetry and never attribute a df change to a cleanup action. Record before/action/after per-target measurements and the observed delta separately; the direct executor's journal is the per-target evidence, while the readable run report keeps the separate summary and reconciliation state. Drift alone does not prove a target changed or space was reclaimed.",
+      "files": ["scripts/audit_all.py", "scripts/cleanup_executor.py", "references/inventory-schema.md", "SKILL.md"]
     }
   ]
 }

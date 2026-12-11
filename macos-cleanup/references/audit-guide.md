@@ -34,7 +34,7 @@ Audit scripts do not invoke cleanup commands. Owner CLI discovery can have incid
 | Paths | Narrow allocated/apparent measurements | No automatic full-home content scan |
 | Caches | Measurement plus guarded version/writer review; plan adapters for uv and Go; reviewed owner-command fallback | Missing or blocked adapters require command-specific preflight, exact approval and verification |
 | Cloud | Root discovery automatically invokes bounded metadata inventory per root | Sync/pin/conflict/eviction remain unverified; no cloud mutation is implemented |
-| Execution | Digest-bound uv/Go executor plus approved owner CLI fallback for narrow, rebuildable targets | No raw recursive deletion, automatic retry, or automatic reconciliation; audit records never authorize actions |
+| Execution | Digest-bound uv/Go executor, Docker teardown helper (containers/volumes/images), and reviewed owner-CLI fallback for narrow, rebuildable targets | No raw recursive deletion, automatic retry, or automatic reconciliation; audit records never authorize actions |
 | Apps | Guarded bundle inventory with bounded allocation measurement | App data, helpers, activity and uninstall readiness remain separate |
 | Packages | Guarded Homebrew/npm/pnpm inventory and cache/install-root measurement | Cleanup may use installed owner CLI after dry-run/help review; package removal remains separate |
 | Docker | Owner-reported images, containers, build cache and volume inventory; owner CLI fallback for build cache and unused images | Other contexts and Docker Desktop VM allocation are not covered; volumes remain dedicated high risk |

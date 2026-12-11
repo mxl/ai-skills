@@ -34,8 +34,12 @@ Execution rereads the canonical plan and inventory before each action, checks
 context, daemon, target identity and dependencies, and uses fixed commands:
 conditional `container stop --timeout 60`, `container rm` without volume or force
 flags, `volume rm` only with no references, and `image rm --no-prune` without
-force. Docker can refuse deletion for other dependencies. The commands do not
-prune or intentionally touch host binds, networks, BuildKit or build cache.
+force. Docker can refuse deletion for other dependencies. This helper covers
+containers, volumes and images only; it never touches host binds, networks,
+BuildKit or build cache. Build-cache cleanup (`docker builder prune`, `docker
+buildx prune`) has no bundled executor, so it is review-only or a
+[fallback](cleanup-action-workflow.md#owner-command-fallback) command approved
+on its own exact argv.
 Inventory and mutation are not atomic: another Docker client may race the
 checks; Docker's own refusal is an additional safeguard, not a transaction.
 Inspection is batched in groups of at most 32 resources; incomplete or
